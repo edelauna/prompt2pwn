@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "search": {
+      "type": "http",
+      "url": "http://127.0.0.1:1337/mcp",
+      "headers": {},
+      "timeout": 120
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp",
+        "--isolated",
+        "--ignore-https-errors",
+        "--executable-path",
+        "/home/goose/.local/bin/playwright-chromium"
+      ],
+      "env": {},
+      "timeout": 120
+    }
+  }
+}

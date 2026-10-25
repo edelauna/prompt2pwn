@@ -8,6 +8,7 @@
     "compile:win": "deno compile --target x86_64-pc-windows-msvc --include recipes/ --include docker-compose.yml --allow-read --allow-write --allow-run --allow-env --output out/prompt2pwn goose-nest.ts",
     "compile:bundle": "deno compile --include recipes/ --include docker-compose.yml --allow-read --allow-write --allow-run --allow-env --output out/prompt2pwn goose-nest.ts",
     "test": "deno eval 'await Deno.remove(\"cov_profile\", { recursive: true }).catch(() => {});' && CI=1 deno test -A --coverage=cov_profile --coverage-raw-data-only src/",
+    "test:review-workflows": "cd mcp-xai && deno task test:review-workflows",
     "test:coverage": "deno task test && deno coverage cov_profile --exclude='src/(recipes|claude|codex|env|launch)\\.ts'",
     "start": "deno run --allow-read --allow-write --allow-run --allow-env goose-nest.ts"
   },
@@ -16,6 +17,9 @@
   },
   "lint": {
     "exclude": ["src/tests/**", "mcp-xai/test.ts", "**/*test*.ts"]
+  },
+  "fmt": {
+    "exclude": ["evals", "provenance"]
   },
   "imports": {
     "dotenv": "https://deno.land/std@0.208.0/dotenv/mod.ts",

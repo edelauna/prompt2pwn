@@ -1,0 +1,627 @@
+--- /tmp/prompt2pwn-forensics/app/prompts/parallel_code_review_test.ts	2026-09-18 13:50:33.000000000 +0000
++++ prompts/parallel_code_review_test.ts	2026-10-15 07:27:59.438501843 +0000
+@@ -154,11 +154,7 @@
+   Deno.test(`${mode} prompt mirrors an unambiguous persistence gate`, () => {
+     assertEquals(countOccurrences(prompt, persistenceBriefApplicability), 2);
+     assertStringIncludes(
+-      section(
+-        prompt,
+-        "## Guardrails",
+-        "## Best-practice rationale",
+-      ),
++      prompt.slice(prompt.indexOf("## Guardrails")),
+       persistenceBriefApplicability,
+     );
+   });
+@@ -210,6 +206,317 @@
+     }
+   });
+ 
++  Deno.test(`${mode} prompt tags changed data and routes it to the intended reviewers`, () => {
++    const classification = section(
++      prompt,
++      "### 1.5a — Diff classification",
++      "### 1.5b — Reviewer routing table",
++    );
++    assertStringIncludes(classification, "| \`changed-data-contract\` |");
++    assertStringIncludes(
++      classification,
++      "metadata, schemas, capability flags, registries, configuration, serialized fields, enum or discriminant values, defaults, or adapter mappings",
++    );
++
++    const routing = section(
++      prompt,
++      "### 1.5b — Reviewer routing table",
++      "Produce this routing table",
++    );
++    assertStringIncludes(
++      routing,
++      "| correctness-contract | \`correctness-contract\` is tagged, OR \`changed-data-contract\` is tagged,",
++    );
++    assertStringIncludes(
++      routing,
++      "| test-quality | \`changed-data-contract\` tagged,",
++    );
++    assertStringIncludes(
++      routing,
++      "mandatory for changed lifecycle-control tests and changed \`changed-data-contract\` tests",
++    );
++  });
++
++  Deno.test(`${mode} prompt places the changed-data brief in triage with every contract column`, () => {
++    assertEquals(
++      countOccurrences(
++        prompt,
++        "### 1.5i — Changed-data producer-consumer contract brief",
++      ),
++      1,
++    );
++    assertEquals(countOccurrences(prompt, "Step 1.5i"), 6);
++    const brief = section(
++      prompt,
++      "### 1.5i — Changed-data producer-consumer contract brief",
++      "## Step 2: Confirm reviewer set",
++    );
++    for (
++      const column of [
++        "| Contract ID |",
++        "Producer and field |",
++        "Invariant |",
++        "Semantic sibling |",
++        "Production consumers |",
++        "Controlled behavior |",
++        "Missing or invalid behavior |",
++        "Recovery or default path |",
++        "Test evidence class |",
++        "GAP |",
++      ]
++    ) {
++      assertStringIncludes(brief, column, `Missing column: ${column}`);
++    }
++    assertStringIncludes(
++      brief,
++      "absent, false, zero, null, stale, or malformed",
++    );
++    assertStringIncludes(
++      brief,
++      "one of: production-data path, consumer contract, synthetic fixture, mock interaction, external documentation",
++    );
++    assertStringIncludes(brief, "cannot prove production metadata wiring");
++    assertStringIncludes(
++      brief,
++      "no class requires customer data or live traffic",
++    );
++    assertStringIncludes(brief, "justify the choice");
++    assertStringIncludes(
++      brief,
++      "Pass this brief verbatim to correctness-contract, test-quality, and, when it fires, mutation-resistance, plus the skeptic validator and the completeness critic; no other reviewer receives it.",
++    );
++  });
++
++  Deno.test(`${mode} prompt propagates the changed-data brief only to its five tasks`, () => {
++    assertEquals(countOccurrences(prompt, "changed-data contract brief"), 4);
++    const launch = section(
++      prompt,
++      "## Step 3: Launch reviewers in parallel",
++      "## Step 3.5: State-mutation framing loop",
++    );
++    assertStringIncludes(
++      launch,
++      "include the Step 1.5i changed-data contract brief verbatim for correctness-contract, test-quality, and, when it fires, mutation-resistance",
++    );
++    assertStringIncludes(launch, "no other reviewer receives or may demand it");
++
++    const framing = section(
++      prompt,
++      "## Step 3.5: State-mutation framing loop",
++      "\n---\n",
++    );
++    assertFalse(framing.includes("changed-data"));
++
++    const skeptic = section(
++      prompt,
++      "## Step 4: Skeptic validation pass",
++      "## Step 5: Collect, cross-reference, and deduplicate",
++    );
++    assertStringIncludes(
++      skeptic,
++      "also pass the Step 1.5i changed-data contract brief verbatim",
++    );
++
++    const critic = section(
++      prompt,
++      "## Step 5.5: Completeness critic",
++      "## Step 6: Output the consolidated report",
++    );
++    assertStringIncludes(
++      critic,
++      "The Step 1.5i changed-data contract brief when \`changed-data-contract\` is tagged",
++    );
++  });
++
++  Deno.test(`${mode} prompt strengthens correctness-contract and test-quality for changed data`, () => {
++    const correctness = section(
++      prompt,
++      "### correctness-contract",
++      "### security-privacy",
++    );
++    assertStringIncludes(correctness, "trace every Contract ID row");
++    assertStringIncludes(correctness, "verify semantic-sibling parity");
++    assertStringIncludes(
++      correctness,
++      "absent, false, zero, null, stale, malformed, and defaulted values",
++    );
++
++    const testQuality = section(
++      prompt,
++      "### test-quality",
++      "### documentation",
++    );
++    for (
++      const evidenceClass of [
++        "\`production-data path\`",
++        "\`consumer contract\`",
++        "\`synthetic fixture\`",
++        "\`mock interaction\`",
++        "\`external documentation\`",
++      ]
++    ) {
++      assertStringIncludes(testQuality, evidenceClass);
++    }
++    assertStringIncludes(
++      testQuality,
++      "neither proves production metadata wiring",
++    );
++    assertStringIncludes(
++      testQuality,
++      "No class requires customer data or live traffic",
++    );
++  });
++
++  Deno.test(`${mode} prompt adds mutation patterns that expose changed-data gaps`, () => {
++    const mutation = section(
++      prompt,
++      "### mutation-resistance",
++      "### scope-and-structure",
++    );
++    assertStringIncludes(mutation, "15-pattern weak-assertion taxonomy");
++    assertStringIncludes(mutation, "(14) synthetic source substitution");
++    assertStringIncludes(mutation, "(15) representative-only matrix");
++    assertStringIncludes(
++      mutation,
++      "absent, false, zero, null, stale, malformed, or defaulted variants",
++    );
++    assertStringIncludes(
++      mutation,
++      "an expected value copied from the implementation's output is tautological and proves nothing",
++    );
++  });
++
++  Deno.test(`${mode} prompt extends finding evidence with changed-data fields`, () => {
++    const outputContract = section(
++      prompt,
++      "8. **Output contract**",
++      "## Step 3.5: State-mutation framing loop",
++    );
++    for (
++      const field of [
++        "\`contract_id\`",
++        "\`contract_trace\`",
++        "\`sibling_evidence\`",
++        "\`test_evidence_class\`",
++        "\`uncovered_mutation\`",
++      ]
++    ) {
++      assertStringIncludes(outputContract, field);
++    }
++  });
++
++  Deno.test(`${mode} prompt adds skeptic rejections for changed-data evidence`, () => {
++    const skeptic = section(
++      prompt,
++      "## Step 4: Skeptic validation pass",
++      "## Step 5: Collect, cross-reference, and deduplicate",
++    );
++    for (
++      const rule of [
++        "**Incomplete changed-data contract trace**",
++        "**Unjustified sibling selection**",
++        "**Synthetic evidence inflation**",
++        "**Unsuitable harness for the contract**",
++        "**Incomplete value matrix**",
++        "**Omitted fallback branch**",
++        "**Documentation-only local claim**",
++      ]
++    ) {
++      assertStringIncludes(skeptic, rule);
++    }
++  });
++
++  Deno.test(`${mode} prompt deduplicates and gates changed-data findings by row`, () => {
++    const dedup = section(
++      prompt,
++      "## Step 5: Collect, cross-reference, and deduplicate",
++      "## Step 5.5: Completeness critic",
++    );
++    assertStringIncludes(
++      dedup,
++      "share the same Contract ID plus the same violated invariant and observable effect",
++    );
++    assertStringIncludes(
++      dedup,
++      "preserves every producer and consumer location",
++    );
++
++    const critic = section(
++      prompt,
++      "## Step 5.5: Completeness critic",
++      "## Step 6: Output the consolidated report",
++    );
++    assertStringIncludes(critic, "row-level completeness gate");
++    assertStringIncludes(critic, "finding, covered, or GAP");
++
++    const report = section(
++      prompt,
++      "## Step 6: Output the consolidated report",
++      "Omit empty severity sections",
++    );
++    for (
++      const line of [
++        "_Contract ID: <stable ID; changed-data findings only>_",
++        "_Contract trace:",
++        "_Sibling evidence:",
++        "_Test evidence class:",
++        "_Uncovered mutation:",
++      ]
++    ) {
++      assertStringIncludes(report, line);
++    }
++    const audit = section(
++      prompt,
++      "## Audit trail",
++      "Omit empty severity sections",
++    );
++    assertStringIncludes(
++      audit,
++      "**Changed-data correspondence:** complete | incomplete | not applicable",
++    );
++  });
++
++  Deno.test(`${mode} prompt keeps changed-data guardrails free of live-service demands and historical names`, () => {
++    const guardrails = prompt.slice(prompt.indexOf("## Guardrails"));
++    assertStringIncludes(
++      guardrails,
++      "pass the changed-data brief verbatim only to correctness-contract, test-quality, mutation-resistance, the skeptic validator, and the completeness critic",
++    );
++    assertStringIncludes(
++      guardrails,
++      "never requires live services, production traffic, or customer data",
++    );
++    assertStringIncludes(
++      guardrails,
++      "Documented platform differences between siblings count as parity",
++    );
++    assertStringIncludes(
++      guardrails,
++      "Do not accept passing tests as complete semantic evidence",
++    );
++
++    const historicalTerms = [
++      "claude-2",
++      "claude-3",
++      "claude-opus",
++      "claude-sonnet",
++      "gpt-3.5",
++      "gpt-4",
++      "gpt-5",
++      "o1-preview",
++      "gemini-1",
++      "gemini-2",
++      "llama-2",
++      "llama-3",
++    ];
++    for (const historical of historicalTerms) {
++      assertFalse(
++        prompt.includes(historical),
++        `Historical provider term present: ${historical}`,
++      );
++    }
++  });
++
+   Deno.test(`${mode} prompt does not duplicate reviewers or persistence brief`, () => {
+     const reviewerNames = [
+       "code-clarity",
+@@ -245,4 +552,293 @@
+       1,
+     );
+   });
++
++  // Construction checks of the rendered instructions below: they verify
++  // prompt content and routing, never model behavior.
++
++  Deno.test(`${mode} prompt tags prompt-behavior and routes it without dropping existing triggers`, () => {
++    const classification = section(
++      prompt,
++      "### 1.5a — Diff classification",
++      "### 1.5b — Reviewer routing table",
++    );
++    assertStringIncludes(classification, "| \`prompt-behavior\` |");
++    assertStringIncludes(
++      classification,
++      "changes executable model instructions",
++    );
++    assertStringIncludes(
++      classification,
++      "reliability, safety, tool use, cost, or latency",
++    );
++
++    const routing = section(
++      prompt,
++      "### 1.5b — Reviewer routing table",
++      "Produce this routing table",
++    );
++    const rowFor = (reviewer: string) =>
++      routing.split("\n").find((line) => line.startsWith(`| ${reviewer} |`)) ??
++        "";
++    assertStringIncludes(
++      rowFor("correctness-contract"),
++      "\`changed-data-contract\` is tagged, OR \`prompt-behavior\` is tagged",
++    );
++    assertStringIncludes(
++      rowFor("test-quality"),
++      "\`changed-data-contract\` tagged, OR \`prompt-behavior\` tagged",
++    );
++    assertStringIncludes(rowFor("test-quality"), "\`tests\` tagged");
++    const performanceRow = rowFor("performance");
++    assertStringIncludes(performanceRow, "\`perf\` surface tagged");
++    assertStringIncludes(
++      performanceRow,
++      "only when the change touches a relevant cost or latency surface",
++    );
++  });
++
++  Deno.test(`${mode} prompt renders the triggered prompt-change checklist near the changed-data brief`, () => {
++    assertEquals(
++      countOccurrences(prompt, "### 1.5j — Triggered prompt-change checklist"),
++      1,
++    );
++    const brief = section(
++      prompt,
++      "### 1.5j — Triggered prompt-change checklist",
++      "## Step 2: Confirm reviewer set",
++    );
++    for (
++      const row of [
++        "| Claim |",
++        "| Path |",
++        "| Evidence |",
++        "| Gate |",
++        "| Cost |",
++      ]
++    ) {
++      assertStringIncludes(brief, row);
++    }
++    for (
++      const stage of [
++        "construction/delivery",
++        "model output",
++        "validation",
++        "normalization",
++        "fallback",
++        "final result",
++        "mistake/accounting",
++      ]
++    ) {
++      assertStringIncludes(brief, stage);
++    }
++    assertStringIncludes(
++      brief,
++      "Verified spelling, format, or example corrections with unchanged meaning",
++    );
++    assertStringIncludes(brief, "Construction tests do not prove compliance");
++    assertStringIncludes(
++      brief,
++      "runtime fixtures do not prove prevention rates",
++    );
++    assertStringIncludes(brief, "Do not duplicate changed-data rows");
++    assertFalse(brief.includes("| Contract ID |"));
++    assertStringIncludes(brief, "total task metrics");
++    assertStringIncludes(brief, "Never invent measurements");
++    assertStringIncludes(
++      brief,
++      "never require live services for harmless wording",
++    );
++    assertStringIncludes(
++      brief,
++      "only the applicable rows and their source locations",
++    );
++  });
++
++  Deno.test(`${mode} prompt gives prompt-behavior duties to distinct reviewers`, () => {
++    const correctness = section(
++      prompt,
++      "### correctness-contract",
++      "### security-privacy",
++    );
++    assertStringIncludes(correctness, "**Prompt-behavior duty:**");
++    assertStringIncludes(correctness, "runtime recovery and final accounting");
++    assertStringIncludes(
++      correctness,
++      "a wording restatement that changes no behavior is not a finding",
++    );
++
++    const testQuality = section(
++      prompt,
++      "### test-quality",
++      "### documentation",
++    );
++    assertStringIncludes(
++      testQuality,
++      "evidence level and harness for every triggered checklist item",
++    );
++    assertStringIncludes(
++      testQuality,
++      "comparative model evaluation supports it",
++    );
++
++    const mutation = section(
++      prompt,
++      "### mutation-resistance",
++      "### scope-and-structure",
++    );
++    assertStringIncludes(
++      mutation,
++      "only to assertions covering the changed instructions or claims",
++    );
++
++    const performance = section(prompt, "### performance", "### test-quality");
++    assertStringIncludes(performance, "net total-task cost");
++    assertStringIncludes(
++      performance,
++      "extra input/output tokens, recovery, retries, failures, and tool calls",
++    );
++    assertStringIncludes(performance, "exact prefix reuse and measured usage");
++
++    const llmSecurity = section(
++      prompt,
++      "### llm-security",
++      "### history-regression",
++    );
++    assertStringIncludes(
++      llmSecurity,
++      "keeps full responsibility for trust and control risks",
++    );
++  });
++
++  Deno.test(`${mode} prompt propagates checklist rows inside bounded slices and keeps the parent trace as navigation`, () => {
++    const slicing = section(
++      prompt,
++      "### 1.5f — Per-reviewer diff slicing",
++      "### 1.5g — Lifecycle contract brief",
++    );
++    assertStringIncludes(
++      slicing,
++      "only the changed instruction/claim hunks and their source locations",
++    );
++    assertStringIncludes(
++      slicing,
++      "Step 1.5j checklist rows travel inside these slices",
++    );
++
++    const launch = section(
++      prompt,
++      "## Step 3: Launch reviewers in parallel",
++      "## Step 3.5: State-mutation framing loop",
++    );
++    assertStringIncludes(launch, "**Prompt-change checklist propagation**");
++    assertStringIncludes(launch, "Step 1.5j checklist rows");
++    assertStringIncludes(launch, "navigation, not proof");
++  });
++
++  Deno.test(`${mode} prompt adds prompt-change skeptic rejections and completeness dispositions`, () => {
++    const skeptic = section(
++      prompt,
++      "## Step 4: Skeptic validation pass",
++      "## Step 5: Collect, cross-reference, and deduplicate",
++    );
++    assertStringIncludes(skeptic, "**Wording-as-compliance evidence**");
++    assertStringIncludes(
++      skeptic,
++      "**Unsupported intermediate-failure-to-mistake claim**",
++    );
++    assertStringIncludes(
++      skeptic,
++      "validation, normalization, fallback, final result, or mistake/accounting",
++    );
++
++    const critic = section(
++      prompt,
++      "## Step 5.5: Completeness critic",
++      "## Step 6: Output the consolidated report",
++    );
++    assertStringIncludes(critic, "**Prompt-change coverage**");
++    assertStringIncludes(critic, "finding, covered, or GAP");
++    assertStringIncludes(critic, "No blanket empirical gate applies");
++    assertStringIncludes(
++      critic,
++      "Silent or incomplete reviewer outputs count as no disposition",
++    );
++
++    const report = section(
++      prompt,
++      "## Step 6: Output the consolidated report",
++      "Omit empty severity sections",
++    );
++    for (
++      const line of [
++        "_Prompt-change classification:",
++        "_Evidence level:",
++        "_Gate outcome:",
++        "_Cost: measured",
++      ]
++    ) {
++      assertStringIncludes(report, line);
++    }
++    const audit = section(
++      prompt,
++      "## Audit trail",
++      "Omit empty severity sections",
++    );
++    assertStringIncludes(audit, "**Prompt-change dispositions:**");
++  });
++
++  Deno.test(`${mode} prompt gates the skeptic skip narrowly and always runs the completeness critic`, () => {
++    const skeptic = section(
++      prompt,
++      "## Step 4: Skeptic validation pass",
++      "## Step 5: Collect, cross-reference, and deduplicate",
++    );
++    assertStringIncludes(skeptic, "**Skip condition (narrow):**");
++    assertStringIncludes(skeptic, "ALL raw findings are empty");
++    assertStringIncludes(skeptic, "explicit \`AUDITED CLEAN\` verdict");
++    assertStringIncludes(
++      skeptic,
++      "Silent reviewer outputs, incomplete outputs, and open coverage findings never qualify",
++    );
++    assertStringIncludes(
++      skeptic,
++      "The Step 5.5 completeness critic always runs, including when this pass was skipped",
++    );
++
++    const dedup = section(
++      prompt,
++      "## Step 5: Collect, cross-reference, and deduplicate",
++      "## Step 5.5: Completeness critic",
++    );
++    assertStringIncludes(
++      dedup,
++      "or the Step 4 skip condition qualified the run",
++    );
++
++    const guardrails = prompt.slice(prompt.indexOf("## Guardrails"));
++    assertStringIncludes(
++      guardrails,
++      "The completeness critic remains a separate, always-run pass even when the skeptic is skipped",
++    );
++    const audit = section(
++      prompt,
++      "## Audit trail",
++      "Omit empty severity sections",
++    );
++    assertStringIncludes(
++      audit,
++      "or \`skipped — all raw findings empty and every selected reviewer explicitly clean\`",
++    );
++  });
++
++  Deno.test(`${mode} prompt carries no explanatory rationale sections`, () => {
++    // Rationale moved to docs; the executable prompt ends with Guardrails.
++    assertFalse(prompt.includes("## Best-practice rationale"));
++    assertFalse(prompt.includes("## Token-minimization rationale"));
++    assertStringIncludes(prompt, "## Guardrails");
++    assertStringIncludes(
++      prompt,
++      "pass the smallest context that lets a reviewer do its job",
++    );
++  });
+ }

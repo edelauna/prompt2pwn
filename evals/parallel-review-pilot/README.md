@@ -66,3 +66,8 @@ After a trial finishes, pass its transcript to `metrics.py` to extract token
 counts, reported list cost, tool calls, and delegation descriptions without
 printing findings. The token totals use Claude's per-model usage so they include
 delegated calls. Prepare a separate findings-only packet for the blind judge.
+
+Pass `--expected-model claude-sonnet-5-6` to `metrics.py` to audit transcript
+metadata as well. Review any model mismatch, unexpected tool, configured MCP
+server, web search, or outside-case file read before including the trial in the
+analysis. This is a retrospective check alongside the isolation probes.

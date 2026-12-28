@@ -1,4 +1,4 @@
-FROM ghcr.io/block/goose:1.23
+FROM ghcr.io/block/goose:1.29
 
 LABEL version="1.0.0"
 LABEL org.opencontainers.image.source="https://github.com/edelauna/prompt2pwn"
@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y \
     jq \
     strace \
     netcat-openbsd \
+    gdb \
     && rm -rf /var/lib/apt/lists/*
 
 # Now install pyotp using the newly installed pip
@@ -67,12 +68,30 @@ RUN mkdir -p /home/goose/.local/bin /home/goose/.claude /home/goose/.codex \
 
     # Switch to goose user for browser installation
 USER goose
+ENV HOME=/home/goose
 
 # Install Playwright-managed Chromium as goose user so the cache lands in /home/goose/.cache/ms-playwright/
 RUN npx playwright@latest install chromium
 
 # Installing Claude
-RUN curl -fsSL https://claude.ai/install.sh | bash
+RUN curl -fsSL https://claude.ai/install.sh | bash && \
+    /home/goose/.local/bin/claude --version
+
+# RTK's static Linux builds work with both Goose base architectures.
+RUN set -eu; \
+    rtk_version=1.2.0; \
+    rtk_arch=$(uname -m); \
+    case "$rtk_arch" in \
+        x86_64) rtk_checksum=70fee7b4a548c43dde94c77e2335550981b0bc2fb013691d8c8109b5bd0eda37 ;; \
+        aarch64) rtk_checksum=f91a06e94e5fad7dfa87946c811a4bcbc500e6da119fd47033f2a8940bf64f93 ;; \
+        *) echo "Skipping rtk: unsupported arch $rtk_arch"; exit 0 ;; \
+    esac; \
+    rtk_archive=$(mktemp); \
+    trap 'rm -f "$rtk_archive"' EXIT; \
+    curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${rtk_version}/rtk-${rtk_arch}-unknown-linux-musl.tar.gz" -o "$rtk_archive"; \
+    printf '%s  %s\n' "$rtk_checksum" "$rtk_archive" | sha256sum -c -; \
+    tar -xzf "$rtk_archive" -C /home/goose/.local/bin rtk; \
+    /home/goose/.local/bin/rtk --version
 
 # Installing tunnelto (x86_64 only — no arm64 release available)
 RUN arch=$(uname -m) && \
@@ -84,9 +103,6 @@ RUN arch=$(uname -m) && \
 
 ENV PATH="/home/goose/.local/bin:/home/goose/.tunnelto/bin:${PATH}"
 USER root
-
-# 3. Set home directory
-ENV HOME=/home/goose
 
 # 4. Entrypoint script to start the Docker daemon
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

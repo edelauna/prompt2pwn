@@ -103,8 +103,8 @@ async function orchestrateLaunchPrep(
 }
 
 const VERSION = "1.0.0";
-const CLAUDE_HOME_SEED_VERSION = `${VERSION}-claude-home-v2`;
-const CODEX_HOME_SEED_VERSION = `${VERSION}-codex-home-v1`;
+const CLAUDE_HOME_SEED_VERSION = `${VERSION}-claude-home-v4`;
+const CODEX_HOME_SEED_VERSION = `${VERSION}-codex-home-v2`;
 // Robust root detection: always use project root
 const root = dirname(
   Deno.args.includes("--dev")

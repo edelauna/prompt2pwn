@@ -500,6 +500,14 @@ Deno.test("syncClaudeProjectMcpConfig writes project-scoped .mcp.json", async ()
     assertEquals(written.mcpServers.github.url, "https://example.com/mcp");
     assertEquals(written.mcpServers.search.url, "http://mcp-xai:1337/mcp");
     assertEquals(written.mcpServers.playwright.command, "npx");
+    assertEquals(
+      written.mcpServers.playwright.args.includes("--isolated"),
+      true,
+    );
+    assertEquals(
+      written.mcpServers.playwright.args.slice(-2),
+      ["--executable-path", "/home/goose/.local/bin/playwright-chromium"],
+    );
   } finally {
     (Deno as any).readTextFile = originalReadTextFile;
     (Deno as any).writeTextFile = originalWriteTextFile;
@@ -625,14 +633,38 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
     );
     assert(syncRun);
     const shellSnippet = syncRun[syncRun.length - 1];
-    assertEquals(shellSnippet.includes("rm -rf /target/.local"), true);
+    assertEquals(shellSnippet.includes("rm -rf /target/.local"), false);
     assertEquals(
-      shellSnippet.includes("cp -a /seed/.local /target/.local"),
+      shellSnippet.includes(
+        "touch /target/.prompt2pwn-claude-copying && cp -a /seed/.local/. /target/.local",
+      ),
       true,
     );
     assertEquals(
       shellSnippet.includes("cp -a /seed/.local /target/.local/.local"),
       false,
+    );
+    assertEquals(
+      shellSnippet.includes(
+        "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
+      ),
+      true,
+    );
+    const verify = shellSnippet.indexOf(
+      "test -x /home/goose/.local/bin/claude",
+    );
+    const clearCopying = shellSnippet.indexOf(
+      "rm -f /target/.prompt2pwn-claude-copying",
+    );
+    const writeVersion = shellSnippet.indexOf(
+      "cp /seed/.prompt2pwn-claude-seed-version",
+    );
+    assert(verify >= 0 && verify < clearCopying && clearCopying < writeVersion);
+    assertEquals(
+      writes.some(({ path, content }) =>
+        path.endsWith("/playwright-chromium") && content.includes("exec ")
+      ),
+      true,
     );
     assertEquals(
       writes.some((entry) =>
@@ -642,6 +674,7 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
       true,
     );
   } finally {
+    Deno.mkdir = originalMkdir;
     Deno.Command = originalCommand;
     Deno.makeTempDir = originalMakeTempDir;
     Deno.writeTextFile = originalWriteTextFile;
@@ -752,7 +785,10 @@ Deno.test("syncCodexConfigVolume writes managed Codex config", async () => {
     );
     assertEquals(
       commandInvocations.some((args) =>
-        args.includes("--entrypoint") && args.includes("playwright")
+        args.includes("--entrypoint") && args.includes("playwright") &&
+        args.includes("--isolated") &&
+        args[args.indexOf("--executable-path") + 1] ===
+          "/home/goose/.local/bin/playwright-chromium"
       ),
       true,
     );

@@ -1,3 +1,4 @@
+import { PLAYWRIGHT_LAUNCHER } from "./playwright.ts";
 import { join } from "path";
 
 const CODEX_HOME_SEED_MARKER = ".prompt2pwn-codex-seed-version";
@@ -129,7 +130,10 @@ export async function syncCodexConfigVolume(volumeName: string, image: string) {
       "npx",
       "-y",
       "@playwright/mcp",
+      "--isolated",
       "--ignore-https-errors",
+      "--executable-path",
+      "/home/goose/.local/bin/playwright-chromium",
     ],
   ] as const;
 
@@ -340,6 +344,10 @@ export async function syncCodexHomeVolume(
       );
     }
 
+    await Deno.writeTextFile(
+      join(tmpDir, "playwright-chromium"),
+      PLAYWRIGHT_LAUNCHER,
+    );
     await Deno.writeTextFile(join(tmpDir, CODEX_HOME_SEED_MARKER), seedVersion);
 
     const volCpRes = await new Deno.Command("docker", {
@@ -354,11 +362,13 @@ export async function syncCodexHomeVolume(
         "sh",
         "-c",
         [
-          "mkdir -p /target/.cache /target/.codex",
+          "mkdir -p /target/.cache /target/.codex /target/.local/bin",
           "rm -rf /target/.cache/ms-playwright",
           "cp -a /seed/.cache/ms-playwright /target/.cache/ms-playwright",
           "rm -rf /target/.tunnelto",
           "cp -a /seed/.tunnelto /target/.tunnelto",
+          "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
+          "chmod +x /target/.local/bin/playwright-chromium",
           `cp /seed/${CODEX_HOME_SEED_MARKER} /target/${CODEX_HOME_SEED_MARKER}`,
         ].join(" && "),
       ],

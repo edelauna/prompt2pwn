@@ -186,6 +186,8 @@ export async function syncClaudeHomeVolume(
         "-v",
         `${volumeName}:/target`,
         "-v",
+        `${volumeName}:/home/goose:ro`,
+        "-v",
         `${tmpDir}:/seed`,
         "alpine",
         "sh",
@@ -193,6 +195,8 @@ export async function syncClaudeHomeVolume(
         [
           "mkdir -p /target/.cache /target/.local/bin",
           "cp -an /seed/.local/. /target/.local",
+          'if [ -x /seed/.local/bin/rtk ]; then rtk_tmp=$(mktemp /target/.local/bin/.rtk.XXXXXX) && cp -p /seed/.local/bin/rtk "$rtk_tmp" && mv -f "$rtk_tmp" /target/.local/bin/rtk; fi',
+          "test -x /home/goose/.local/bin/claude || { echo 'Claude executable missing from seeded home' >&2; exit 1; }",
           "rm -rf /target/.cache/ms-playwright",
           "cp -a /seed/.cache/ms-playwright /target/.cache/ms-playwright",
           "rm -rf /target/.tunnelto",

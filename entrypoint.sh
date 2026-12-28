@@ -1,7 +1,11 @@
 #!/bin/bash
 set -e
 
-dockerd > /var/log/docker.log 2>&1 &
+# Root-side startup never resolves executables from the mounted client home.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CLIENT_PATH="/home/goose/.local/bin:/home/goose/.tunnelto/bin:$PATH"
+
+setsid dockerd > /var/log/docker.log 2>&1 &
 DOCKERD_PID=$!
 
 # Ensure root home dirs persist — symlink into /home/goose which is volume-backed.
@@ -75,7 +79,7 @@ if [ "$TOOL" = "claude" ] || [ "$TOOL" = "codex" ]; then
     mkdir -p /home/goose/.tunnelto
     chown -R ${HOST_UID}:${HOST_GID} /home/goose/.tunnelto
     setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} \
-      tunnelto set-auth --key "$TUNNELTO_AUTH_KEY" || \
+      env PATH="$CLIENT_PATH" tunnelto set-auth --key "$TUNNELTO_AUTH_KEY" || \
       echo "Warning: tunnelto set-auth failed, tunnels may not authenticate"
   fi
 fi
@@ -87,8 +91,8 @@ esac
 
 # Bash backgrounds commands with SIGINT ignored. Restore it before exec so
 # terminal Ctrl-C reaches the client as an interrupt, not a container stop.
-python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
-  setpriv --reuid "$HOST_UID" --regid "$HOST_GID" --groups "$SUPP_GROUPS" "$client" "$@" <&0 &
+/usr/bin/python3 -I -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+  setpriv --reuid "$HOST_UID" --regid "$HOST_GID" --groups "$SUPP_GROUPS" env PATH="$CLIENT_PATH" "$client" "$@" <&0 &
 CHILD_PID=$!
 
 trap 'WAIT_INTERRUPTED=1; kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM

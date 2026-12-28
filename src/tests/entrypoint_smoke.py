@@ -7,6 +7,7 @@ import tempfile
 
 script=(Path(__file__).resolve().parents[2] / 'entrypoint.sh').read_text()
 launch=script[script.index('case "$TOOL" in'):]
+assert '/usr/bin/python3 -I -c' in launch
 with tempfile.TemporaryDirectory() as root:
     bin_dir=Path(root)
     shim=bin_dir/'setpriv'
@@ -20,6 +21,7 @@ with tempfile.TemporaryDirectory() as root:
     def launch_command(tool):
         prefix=f"""set -e
 export PATH={root}:$PATH
+CLIENT_PATH="$PATH"
 HOST_UID=1000
 HOST_GID=1000
 SUPP_GROUPS=1000

@@ -68,12 +68,14 @@ RUN mkdir -p /home/goose/.local/bin /home/goose/.claude /home/goose/.codex \
 
     # Switch to goose user for browser installation
 USER goose
+ENV HOME=/home/goose
 
 # Install Playwright-managed Chromium as goose user so the cache lands in /home/goose/.cache/ms-playwright/
 RUN npx playwright@latest install chromium
 
 # Installing Claude
-RUN curl -fsSL https://claude.ai/install.sh | bash
+RUN curl -fsSL https://claude.ai/install.sh | bash && \
+    /home/goose/.local/bin/claude --version
 
 # RTK's static Linux builds work with both Goose base architectures.
 RUN set -eu; \
@@ -101,9 +103,6 @@ RUN arch=$(uname -m) && \
 
 ENV PATH="/home/goose/.local/bin:/home/goose/.tunnelto/bin:${PATH}"
 USER root
-
-# 3. Set home directory
-ENV HOME=/home/goose
 
 # 4. Entrypoint script to start the Docker daemon
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

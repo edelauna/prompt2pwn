@@ -86,17 +86,17 @@ else
 fi
 CHILD_PID=$!
 
-# On SIGTERM/SIGINT: stop inner containers, shut down dockerd, then wait for the tool.
-# This prevents the 10s SIGKILL wait on `docker stop`.
-cleanup() {
-  echo "Shutting down..."
-  docker stop $(docker ps -q) 2>/dev/null || true
-  kill "$DOCKERD_PID" 2>/dev/null || true
-  wait "$CHILD_PID" 2>/dev/null || true
-}
-trap cleanup TERM INT
+# Forward container stop signals to the client while the wait is interruptible.
+trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM
+trap 'kill -INT "$CHILD_PID" 2>/dev/null || true' INT
 
-wait "$CHILD_PID"
-EXIT_CODE=$?
-cleanup
-exit $EXIT_CODE
+# An unsuccessful client exit still needs to shut down the inner daemon.
+EXIT_CODE=0
+wait "$CHILD_PID" || EXIT_CODE=$?
+
+mapfile -t INNER_CONTAINERS < <(docker ps -q)
+if (("${#INNER_CONTAINERS[@]}")); then
+  docker stop --time 2 "${INNER_CONTAINERS[@]}" 2>/dev/null || true
+fi
+kill "$DOCKERD_PID" 2>/dev/null || true
+exit "$EXIT_CODE"

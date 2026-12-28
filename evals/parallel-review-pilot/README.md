@@ -18,3 +18,5 @@ The manifest identifies each prompt by source revision and SHA-256. The renderer
 - Treat the pilot as a harness and cost check. For the larger run, aggregate paired results per PR before estimating uncertainty across PRs.
 
 Evaluation design reference: [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
+
+[The pilot manifest](cases.json) pins the baseline and candidate revisions and three case comparisons. For each case, confirm that `git merge-base BASE HEAD` returns `BASE`, export the head tree with `git archive`, and capture the patch with `git diff --no-ext-diff --no-textconv --no-color --binary BASE HEAD`. The exporter workspace stays outside the trial environment. Pass each trial its case evidence and one prompt, and keep the manifest and judge materials outside the trial mount.

@@ -1,0 +1,18 @@
+--- /tmp/prompt2pwn-forensics/app/server.ts	2026-09-18 13:50:33.000000000 +0000
++++ server.ts	2026-10-15 07:27:59.898563890 +0000
+@@ -19,6 +19,7 @@
+   PENDING_REVIEW_PAYLOAD_TOKEN_PATTERN,
+ } from "./post_review_comments_payload_store.ts";
+ import { registerZooCodeReviewWorkflowTool } from "./zoo_code_review_tool.ts";
++import { registerZooRuntimeInspectionTool } from "./zoo_runtime_inspection_tool.ts";
+ 
+ const PORT = Deno.env.get("PORT") || "1337";
+ const MODEL = Deno.env.get("MODEL") || "grok-4-1-fast-reasoning";
+@@ -478,6 +479,7 @@
+   registerPostReviewCommentsWorkflowTool(mcpServer);
+   registerPreparePostReviewCommentsTool(mcpServer);
+   registerZooCodeReviewWorkflowTool(mcpServer);
++  registerZooRuntimeInspectionTool(mcpServer);
+ 
+   mcpServer.registerPrompt(
+     "parallel_code_review",

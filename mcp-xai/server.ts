@@ -1,7 +1,3 @@
-import { buildParallelCodeReviewPrompt } from "./prompts/parallel_code_review.ts";
-import { registerParallelCodeReviewWorkflowTool } from "./parallel_code_review_tool.ts";
-import { registerZooCodeReviewWorkflowTool } from "./zoo_code_review_tool.ts";
-import { registerZooRuntimeInspectionTool } from "./zoo_runtime_inspection_tool.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { Context, Hono } from "hono";
@@ -11,6 +7,19 @@ import {
   CTF_DOMAIN_PRESETS,
   extractGuideSection,
 } from "./ctf.ts";
+import { buildParallelCodeReviewPrompt } from "./prompts/parallel_code_review.ts";
+import { POST_REVIEW_COMMENTS_PROMPT } from "./prompts/post_review_comments.ts";
+import { registerParallelCodeReviewWorkflowTool } from "./parallel_code_review_tool.ts";
+import { registerPreparePostReviewCommentsTool } from "./post_review_comments_prepare_tool.ts";
+import { registerPostReviewCommentsWorkflowTool } from "./post_review_comments_tool.ts";
+import {
+  consumePendingReviewPayload,
+  PENDING_REVIEW_PAYLOAD_ENDPOINT_PATH,
+  PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS,
+  PENDING_REVIEW_PAYLOAD_TOKEN_PATTERN,
+} from "./post_review_comments_payload_store.ts";
+import { registerZooCodeReviewWorkflowTool } from "./zoo_code_review_tool.ts";
+import { registerZooRuntimeInspectionTool } from "./zoo_runtime_inspection_tool.ts";
 
 const PORT = Deno.env.get("PORT") || "1337";
 const MODEL = Deno.env.get("MODEL") || "grok-4-1-fast-reasoning";
@@ -133,8 +142,6 @@ async function callXaiApi(
   return data;
 }
 
-console.log("Starting MCP server...");
-
 async function loadSgTools(): Promise<Tool[]> {
   if (!SOURCEGRAPH_TOKEN) return [];
   try {
@@ -178,7 +185,11 @@ const chatHistorySchema = z.array(
   z.object({ role: z.string(), content: z.string() }),
 ).max(50).optional().default([]).describe("Previous chat messages for context");
 
-// Each stateless HTTP request needs its own MCP protocol instance.
+// SDK 1.x: McpServer can only be connected to one transport at a time.
+// Create a fresh instance per request so concurrent connections don't collide.
+// Exported so integration tests can exercise the real registration path
+// (including the parallel-code-review workflow tool) over an in-memory
+// transport without starting the HTTP server.
 export function createMcpServer(): McpServer {
   const mcpServer = new McpServer({
     name: "xai-server",
@@ -186,48 +197,6 @@ export function createMcpServer(): McpServer {
     description:
       "MCP server providing web search and X (Twitter) search tools powered by xAI API",
   });
-
-  registerParallelCodeReviewWorkflowTool(mcpServer);
-  mcpServer.registerPrompt(
-    "parallel_code_review",
-    {
-      description:
-        "Return the parallel code review prompt for a branch or GitHub PR.",
-      argsSchema: {
-        target: z.string().optional().describe(
-          "Either a base branch/ref to diff the local branch against (e.g. 'main', 'origin/main'), or a GitHub PR URL (https://github.com/owner/repo/pull/N). Defaults to 'origin/main'. Accepts the legacy 'base' arg as a fallback.",
-        ),
-        base: z.string().optional().describe(
-          "Deprecated alias for 'target'. Kept for back-compat with positional invocation.",
-        ),
-        goal: z.string().optional().describe(
-          "Original task goal / prompt that motivated these changes. Required by the scope-drift reviewer — if omitted, the orchestrator infers it from commit messages (local) or PR title/body (PR mode).",
-        ),
-        focus: z.string().optional().describe(
-          "Optional comma-separated list of reviewers to force-include (e.g. 'security-privacy,llm-security,correctness-contract'). Adds to the auto-selected set.",
-        ),
-      },
-    },
-    (
-      args: {
-        target?: string;
-        base?: string;
-        goal?: string;
-        focus?: string;
-      },
-    ) => ({
-      messages: [{
-        role: "user",
-        content: {
-          type: "text",
-          text: buildParallelCodeReviewPrompt(args),
-        },
-      }],
-    }),
-  );
-
-  registerZooCodeReviewWorkflowTool(mcpServer);
-  registerZooRuntimeInspectionTool(mcpServer);
 
   mcpServer.registerTool(
     "web_search",
@@ -465,6 +434,68 @@ export function createMcpServer(): McpServer {
     },
   );
 
+  registerParallelCodeReviewWorkflowTool(mcpServer);
+  registerPostReviewCommentsWorkflowTool(mcpServer);
+  registerPreparePostReviewCommentsTool(mcpServer);
+  registerZooCodeReviewWorkflowTool(mcpServer);
+  registerZooRuntimeInspectionTool(mcpServer);
+
+  mcpServer.registerPrompt(
+    "parallel_code_review",
+    {
+      description:
+        "Orchestrate a parallel multi-agent code review of either (a) the current local branch diffed against a base ref, or (b) a remote GitHub PR. Pass a branch/ref (e.g. 'main', 'origin/main') for local mode, or a PR URL (https://github.com/owner/repo/pull/N) for remote mode — in remote mode the orchestrator stashes local work, checks out the PR via 'gh pr checkout --detach' (cloning to a temp dir if the PR is on a different repo than the cwd), runs the review, then restores the original branch and stash. Launches 15 specialized reviewer subagents (code-clarity, correctness-contract, security-privacy, scope-drift, best-practices, performance, test-quality, mutation-resistance, documentation, dead-code, llm-security, history-regression, observability, state-mutation-safety, scope-and-structure) in parallel and produces one deduplicated, severity-ranked report. Reviewers ground claims using the MCP search tools (sourcegraph_*, web_search, ctf_recon_search). Output-only — does not post back to the PR.",
+      argsSchema: {
+        target: z.string().optional().describe(
+          "Either a base branch/ref to diff the local branch against (e.g. 'main', 'origin/main'), or a GitHub PR URL (https://github.com/owner/repo/pull/N). Defaults to 'origin/main'. Accepts the legacy 'base' arg as a fallback.",
+        ),
+        base: z.string().optional().describe(
+          "Deprecated alias for 'target'. Kept for back-compat with positional invocation.",
+        ),
+        goal: z.string().optional().describe(
+          "Original task goal / prompt that motivated these changes. Required by the scope-drift reviewer — if omitted, the orchestrator infers it from commit messages (local) or PR title/body (PR mode).",
+        ),
+        focus: z.string().optional().describe(
+          "Optional comma-separated list of reviewers to force-include (e.g. 'security-privacy,llm-security,correctness-contract'). Adds to the auto-selected set.",
+        ),
+      },
+    },
+    (
+      args: {
+        target?: string;
+        base?: string;
+        goal?: string;
+        focus?: string;
+      },
+    ) => ({
+      messages: [{
+        role: "user",
+        content: {
+          type: "text",
+          text: buildParallelCodeReviewPrompt(args),
+        },
+      }],
+    }),
+  );
+
+  mcpServer.registerPrompt(
+    "post_review_comments",
+    {
+      description:
+        "Companion to /ws-code-review for PR review mode. After a code review, drafts inline GitHub comments from the review findings and posts them as a pending review so you can finalize in the GitHub UI. The model infers owner, repo, and PR number from the review conversation context.",
+      argsSchema: {},
+    },
+    () => ({
+      messages: [{
+        role: "user",
+        content: {
+          type: "text",
+          text: POST_REVIEW_COMMENTS_PROMPT,
+        },
+      }],
+    }),
+  );
+
   for (const tool of sgTools) {
     const zodSchema = jsonSchemaToZod(tool.inputSchema);
     mcpServer.registerTool(`sourcegraph_${tool.name}`, {
@@ -531,9 +562,66 @@ export function createMcpServer(): McpServer {
       }
     });
   }
+
   return mcpServer;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Payload-consumption route for the installed pending-review mutation
+ * helper. The main listener binds 0.0.0.0 and Docker publishes it, so the
+ * helper (running on the host) cannot be given a container-loopback URL; a
+ * separate 127.0.0.1 listener inside the container would be unreachable from
+ * the host. Retrieval is therefore authorized by the opaque single-use token
+ * alone (bearer). That is the honest threat model: a staged payload is inert
+ * data with no credentials and no GitHub authority, so a live token only
+ * lets its holder read the staged comments once. Responses are generic and
+ * never echo staged content.
+ */
+function pendingReviewPayloadHandler(c: Context): Promise<Response> | Response {
+  if (c.req.method !== "POST") {
+    return c.text("method not allowed", 405);
+  }
+  const contentLength = Number(c.req.header("content-length") ?? "0");
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS
+  ) {
+    return c.text("request body too large", 413);
+  }
+  return c.req.text().then((body) => {
+    if (body.length > PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS) {
+      return c.text("request body too large", 413);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return c.text("bad request", 400);
+    }
+    if (
+      !isPlainObject(parsed) || Object.keys(parsed).length !== 1 ||
+      typeof parsed.token !== "string" ||
+      !PENDING_REVIEW_PAYLOAD_TOKEN_PATTERN.test(parsed.token)
+    ) {
+      return c.text("bad request", 400);
+    }
+    const document = consumePendingReviewPayload(parsed.token);
+    if (document === undefined) {
+      return c.text("unknown, spent, or expired token", 404);
+    }
+    return c.json({ document });
+  });
+}
+
+/**
+ * Builds the production HTTP app. Exported so integration tests exercise the
+ * real routing (MCP transport, health check, and the pending-review payload
+ * route) without binding ports.
+ */
 export function createApp(): Hono {
   const app = new Hono();
 
@@ -544,10 +632,16 @@ export function createApp(): Hono {
   });
 
   app.get("/mcp/health", (c: Context) => c.text("OK"));
+
+  app.all(PENDING_REVIEW_PAYLOAD_ENDPOINT_PATH, pendingReviewPayloadHandler);
+
   return app;
 }
 
+// Long-running startup only happens when this module is the entry point.
+// Importing the module (e.g. from tests) must not bind ports or serve traffic.
 if (import.meta.main) {
+  console.log("Starting MCP server...");
   console.log(`Starting HTTP server on 0.0.0.0:${PORT}`);
   Deno.serve({ hostname: "0.0.0.0", port: parseInt(PORT) }, createApp().fetch);
   console.log(`xAI MCP server running on port ${PORT}`);

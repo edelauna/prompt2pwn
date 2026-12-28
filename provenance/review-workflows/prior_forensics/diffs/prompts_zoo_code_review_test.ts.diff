@@ -1,0 +1,528 @@
+--- /tmp/prompt2pwn-forensics/app/prompts/zoo_code_review_test.ts	2026-09-18 13:50:33.000000000 +0000
++++ prompts/zoo_code_review_test.ts	2026-10-15 07:27:59.268478912 +0000
+@@ -14,15 +14,31 @@
+   ZooCodeReviewInputError,
+ } from "./zoo_code_review.ts";
+ import {
++  MAX_ZOO_REVIEW_EVIDENCE_UNITS,
+   renderZooEvidenceBudget,
+   renderZooEvidencePlan,
+   ZOO_BRANCH_EVIDENCE_PLAN,
++  ZOO_CI_SYNTHESIS_PLAN,
+   ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN,
+   ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN,
++  ZOO_PROTECTIVE_HISTORY_PLAN,
+ } from "./zoo_review_policy.ts";
+ 
+ const HEADER = "# Zoo Code lightweight single-parent review workflow";
+ 
++function sectionBetween(value: string, start: string, end: string): string {
++  const startIndex = value.indexOf(start);
++  const endIndex = value.indexOf(end, startIndex + start.length);
++  if (startIndex < 0 || endIndex < 0) {
++    throw new Error(`Missing section boundary: ${start} → ${end}`);
++  }
++  return value.slice(startIndex, endIndex);
++}
++
++function countOccurrences(value: string, needle: string): number {
++  return value.split(needle).length - 1;
++}
++
+ function expectInvalidTarget(target: string): void {
+   assertThrows(
+     () => buildZooCodeReviewWorkflow({ target }),
+@@ -39,9 +55,16 @@
+   assertStringIncludes(workflow, "`get_zoo_code_review_workflow`");
+   assertStringIncludes(workflow, "## Execution budget (hard limits)");
+   assertStringIncludes(workflow, "## Phase 3: Mandatory semantic review");
+-  assertStringIncludes(workflow, "## Phase 4: Reuse CI/CodeRabbit evidence");
+-  assertStringIncludes(workflow, "## Phase 5: Targeted validation");
+-  assertStringIncludes(workflow, "## Phase 6: Verdict");
++  assertStringIncludes(
++    workflow,
++    "## Phase 4: Inspect and synthesize CI evidence",
++  );
++  assertStringIncludes(
++    workflow,
++    "## Phase 5: Conditional runtime-state introspection",
++  );
++  assertStringIncludes(workflow, "## Phase 6: Targeted validation");
++  assertStringIncludes(workflow, "## Phase 7: Verdict");
+   assertStringIncludes(workflow, "## Escalation");
+   assertStringIncludes(workflow, "## Output");
+ });
+@@ -227,7 +250,13 @@
+   );
+   assertStringIncludes(
+     workflow,
+-    "Check statuses, conclusions, URLs, and completion times",
++    "warnings, advisory summaries, and incomplete runs",
++  );
++  // CI evidence is synthesized from what the evidence shows, never from the
++  // final conclusions alone.
++  assertStringIncludes(
++    workflow,
++    "never from the final conclusions alone",
+   );
+   // Provenance tuple: all five verifiable fields, classified from the
+   // artifact's own SHA, never the current PR head.
+@@ -243,17 +272,33 @@
+   );
+ });
+ 
+-Deno.test("budget accounting is per executed program with an enumerated allowlisted plan", () => {
++Deno.test("budget accounting is per executed program with an enumerated allowlisted plan and a partitioned budget", () => {
+   const workflow = buildZooCodeReviewWorkflow();
+   assertStringIncludes(workflow, "Zero `new_task` or other delegation calls");
+   assertStringIncludes(workflow, "prohibits subagents");
+   assertStringIncludes(
+     workflow,
+-    "one executed program, API request, or pipeline stage that executes a program",
++    "one API request, one pipeline stage that executes a program, or one helper call",
++  );
++  assertStringIncludes(
++    workflow,
++    "**per executed program/API request/helper call**, never per shell wrapper invocation",
++  );
++  assertStringIncludes(
++    workflow,
++    "compound commands can never collapse several operations into one unit",
++  );
++  // The budget partition: snapshot collection can never starve CI synthesis.
++  assertStringIncludes(workflow, "hard-partitioned");
++  assertStringIncludes(
++    workflow,
++    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
+   );
++  // Unspent reservations never transfer between phases.
++  assertStringIncludes(workflow, "Unspent reservation units never transfer");
+   assertStringIncludes(
+     workflow,
+-    "**per executed program/API request**, never per shell wrapper invocation",
++    "The call counts as exactly one evidence unit",
+   );
+   assertStringIncludes(workflow, "`a && b`, `a; b`, subshells, loops, `eval`");
+   assertStringIncludes(
+@@ -284,6 +329,269 @@
+   assertFalse(workflow.includes("subagent_type"));
+ });
+ 
++Deno.test("the authoritative budget table agrees exactly across branch and PR variants", () => {
++  const partition =
++    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation";
++  const ceiling = `of at most ${MAX_ZOO_REVIEW_EVIDENCE_UNITS}`;
++  for (
++    const target of [
++      undefined,
++      "main",
++      "https://github.com/example/project/pull/42",
++    ]
++  ) {
++    const workflow = buildZooCodeReviewWorkflow(
++      target === undefined ? {} : { target },
++    );
++    // The rendered snapshot and CI budget lines carry the identical
++    // authoritative partition and ceiling from the policy module.
++    const snapshotBudget = typeof target === "string" &&
++        target.includes("/pull/")
++      ? renderZooEvidenceBudget(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN)
++      : renderZooEvidenceBudget(ZOO_BRANCH_EVIDENCE_PLAN);
++    assertStringIncludes(workflow, snapshotBudget);
++    assertStringIncludes(
++      workflow,
++      renderZooEvidenceBudget(
++        ZOO_CI_SYNTHESIS_PLAN,
++      ),
++    );
++    assertEquals(
++      countOccurrences(workflow, partition),
++      2,
++      "both budget lines must state the exact reservation partition",
++    );
++    assertEquals(
++      countOccurrences(workflow, ceiling),
++      2,
++      "both budget lines must state the exact hard ceiling",
++    );
++  }
++});
++
++Deno.test("protective-history collection is enumerated, budgeted, and resolved by the policy item", () => {
++  const workflow = buildZooCodeReviewWorkflow();
++  const semantic = sectionBetween(
++    workflow,
++    "## Phase 3: Mandatory semantic review",
++    "## Phase 4:",
++  );
++  // The history duty lives in Phase 3 and references the enumerated item.
++  assertStringIncludes(semantic, "**Protective deletion history**");
++  assertStringIncludes(semantic, "`<id=protective-history>`");
++  assertStringIncludes(semantic, "shares the snapshot reservation");
++  assertStringIncludes(semantic, "no transfer from any other reservation");
++  assertStringIncludes(
++    semantic,
++    "only when the diff removes or weakens a protective guard",
++  );
++  // The query runs only while the snapshot plan left a reserved unit; the
++  // rendered per-plan remainders come from the policy plans.
++  assertStringIncludes(
++    semantic,
++    "left at least one reserved snapshot unit",
++  );
++  assertStringIncludes(
++    semantic,
++    "Snapshot units left for this query by plan: branch plan 1, PR exact-match plan 0, PR remote-only plan 6",
++  );
++  assertStringIncludes(
++    semantic,
++    "unavailable — exhausted snapshot reservation",
++  );
++  assertStringIncludes(
++    semantic,
++    "escalate when the removal looks safety-relevant",
++  );
++  // The rendered command is the policy item's exact program and args, so the
++  // instruction cannot drift from the budgeted query.
++  const historyItem = ZOO_PROTECTIVE_HISTORY_PLAN.items[0];
++  assertStringIncludes(
++    semantic,
++    `\`${historyItem.program} ${historyItem.args.join(" ")}\``,
++  );
++  // The budget section enumerates the Phase 3 query as a permitted execution.
++  const budget = sectionBetween(
++    workflow,
++    "## Execution budget (hard limits)",
++    "## Phase 1:",
++  );
++  assertStringIncludes(
++    budget,
++    "the one enumerated protective-history query (Phase 3, permitted only while a snapshot reservation unit remains)",
++  );
++});
++
++Deno.test("Phase 4 inspects and synthesizes CI evidence instead of trusting conclusions", () => {
++  const workflow = buildZooCodeReviewWorkflow();
++  // Mutation classes and their semantics.
++  assertStringIncludes(workflow, "**Mutation classes.**");
++  assertStringIncludes(workflow, "Killed: supporting only");
++  assertStringIncludes(
++    workflow,
++    "Timeout: supporting when isolated; concentrated timeout evidence",
++  );
++  assertStringIncludes(workflow, "more than 10 timeouts");
++  assertStringIncludes(workflow, "more than 15 percent of reported mutants");
++  assertStringIncludes(workflow, "is inconclusive");
++  assertStringIncludes(
++    workflow,
++    "Survived: a finding when relevant to the changed behavior and not an equivalent mutant",
++  );
++  assertStringIncludes(
++    workflow,
++    "No-coverage: a coverage finding for changed executable behavior",
++  );
++  assertStringIncludes(
++    workflow,
++    "Ignored: inspect the bounded exclusion reason when relevant; never count as success",
++  );
++  assertStringIncludes(workflow, "No mutants: neutral");
++  assertStringIncludes(
++    workflow,
++    "Advisory incomplete runs or generation failures: a coverage gap, never an automatic code failure",
++  );
++  assertStringIncludes(
++    workflow,
++    "Missing artifact or summary: unavailable, never failure",
++  );
++  // Lifecycle/model-check classes and their failure semantics.
++  assertStringIncludes(workflow, "**Lifecycle/model-check classes.**");
++  for (
++    const witnessClass of [
++      "production-backed-bounded",
++      "abstract-bounded",
++      "known-unsafe-witness",
++      "proxy-partial",
++      "planned-only",
++      "type-static-convention",
++    ]
++  ) {
++    assertStringIncludes(workflow, witnessClass);
++  }
++  assertStringIncludes(
++    workflow,
++    "must state its bounds and its production relationship",
++  );
++  assertStringIncludes(
++    workflow,
++    "New violations, changed witness classes, lost reachability, or state-budget exhaustion cause **FAIL** or **ESCALATE**",
++  );
++  assertStringIncludes(
++    workflow,
++    "An unchanged known-unsafe witness is not a new finding but forbids any proof claim",
++  );
++  // A green conclusion cannot erase the enumerated evidence classes.
++  assertStringIncludes(
++    workflow,
++    "A green exact-SHA conclusion cannot erase any of:",
++  );
++  for (
++    const erased of [
++      "warnings",
++      "advisory summaries",
++      "incomplete runs",
++      "mutation survivors",
++      "no-coverage mutants",
++      "timeout concentration",
++      "ignored exclusions",
++      "bounded-model limitations",
++    ]
++  ) {
++    assertStringIncludes(workflow, erased);
++  }
++  // Bounded, scoped detail fetches.
++  assertStringIncludes(
++    workflow,
++    "Fetch bounded artifact detail only for a relevant gap, truncation, or incomplete evidence",
++  );
++  assertStringIncludes(
++    workflow,
++    "cap the relevant mutant detail shown and summarize the remaining count",
++  );
++  // The enumerated CI-synthesis plan renders with its reserved budget.
++  assertStringIncludes(workflow, "`<id=ci-checks-pr>`");
++  assertStringIncludes(workflow, "`<id=ci-checks-branch>`");
++  assertStringIncludes(workflow, "`<id=ci-artifact-detail>`");
++  assertStringIncludes(workflow, "executed ceiling 2");
++});
++
++Deno.test("Phase 5 conditional runtime introspection is metadata-only, bounded, and one unit", () => {
++  const workflow = buildZooCodeReviewWorkflow();
++  assertStringIncludes(
++    workflow,
++    "## Phase 5: Conditional runtime-state introspection (at most one helper call)",
++  );
++  assertStringIncludes(workflow, "`inspect_zoo_runtime_state`");
++  assertStringIncludes(workflow, "**at most once**");
++  assertStringIncludes(
++    workflow,
++    "The call counts as exactly one evidence unit against the reserved introspection unit",
++  );
++  // Applicability is conditional on the enumerated topics.
++  for (
++    const topic of [
++      "Zoo or VS Code persistence",
++      "task lifecycle",
++      "global or workspace storage",
++      "mode loading",
++      "command discovery",
++      "MCP settings",
++      "extension activation",
++      "recovery",
++      "replay",
++      "migration",
++      "cleanup",
++      "state reconciliation",
++    ]
++  ) {
++    assertStringIncludes(workflow, topic);
++  }
++  // Closed-world privacy boundary is stated in the workflow.
++  assertStringIncludes(
++    workflow,
++    "read-only, idempotent, bounded, and closed-world",
++  );
++  assertStringIncludes(workflow, "regular-file and no-symlink checks");
++  assertStringIncludes(workflow, "traversal prevention");
++  assertStringIncludes(workflow, "redacted output");
++  assertStringIncludes(workflow, "never mutates or repairs state");
++  assertStringIncludes(
++    workflow,
++    "never reads or returns content from conversation histories",
++  );
++  for (
++    const excluded of [
++      "transcripts",
++      "tool arguments",
++      "terminal output",
++      "environment values",
++      "credentials",
++      "secret storage",
++      "VS Code History",
++    ]
++  ) {
++    assertStringIncludes(workflow, excluded);
++  }
++  // The fallback is narrow and prefers reporting unavailable.
++  assertStringIncludes(
++    workflow,
++    "a very narrow prompt fallback may inspect metadata only",
++  );
++  assertStringIncludes(
++    workflow,
++    "prefer reporting unavailable over broad reads",
++  );
++  assertStringIncludes(
++    workflow,
++    "never blocks PASS for unrelated changes",
++  );
++  assertStringIncludes(
++    workflow,
++    "coverage gap only when no other evidence covers that boundary",
++  );
++});
++
+ Deno.test("CI ownership is discovered per repository, never a universal list", () => {
+   const workflow = buildZooCodeReviewWorkflow();
+   assertStringIncludes(
+@@ -440,14 +748,26 @@
+       "**Diff sanity:**",
+       "**Review trace:**",
+       "**Reused evidence:**",
++      "**CI evidence synthesis:**",
+       "**Targeted validation:**",
+       "**Findings/gaps:**",
++      "**Evidence unavailable:**",
+       "**CI-owned checks not reproduced:**",
+       "**Verdict:**",
+     ]
+   ) {
+     assertStringIncludes(workflow, section);
+   }
++  // The report must state bounds and production relationship, and unavailable
++  // evidence must be explicit.
++  assertStringIncludes(
++    workflow,
++    "stated bounds and production relationship",
++  );
++  assertStringIncludes(
++    workflow,
++    "every evidence source recorded as unavailable, stale, or unattributed this run",
++  );
+ });
+ 
+ Deno.test("trust and approval boundary treats all evidence as untrusted and preserves approvals", () => {
+@@ -600,7 +920,7 @@
+     "write caches, checkout, stash, clone, or otherwise change the workspace",
+   );
+   // Size discipline: a small fraction of the deep workflow's length.
+-  assertEquals(workflow.length < 20_000, true);
++  assertEquals(workflow.length < 30_000, true);
+   assertEquals(
+     workflow.length < buildZooParallelCodeReviewWorkflow(input).length,
+     true,
+@@ -623,3 +943,115 @@
+   assertFalse(deep.includes(HEADER));
+   assertFalse(light.includes("# Zoo Code sequential multi-review workflow"));
+ });
++
++// Construction checks of the rendered lightweight instructions for the
++// triggered prompt-change checklist; these are render checks, not
++// model-behavior evidence.
++
++Deno.test("triggered prompt-change checklist renders in semantic review for branch and PR modes", () => {
++  for (
++    const target of [undefined, "https://github.com/example/project/pull/42"]
++  ) {
++    const workflow = buildZooCodeReviewWorkflow(
++      target === undefined ? {} : { target },
++    );
++    const semantic = sectionBetween(
++      workflow,
++      "## Phase 3: Mandatory semantic review",
++      "## Phase 4:",
++    );
++    assertStringIncludes(semantic, "Triggered prompt-change checklist");
++    assertStringIncludes(semantic, "changes executable model instructions");
++    assertStringIncludes(
++      semantic,
++      "reliability, safety, tool use, cost, or latency",
++    );
++    for (const field of ["Claim", "Path", "Evidence", "Gate", "Cost"]) {
++      assertStringIncludes(semantic, field);
++    }
++    for (
++      const stage of [
++        "construction/delivery",
++        "model output",
++        "validation",
++        "normalization",
++        "fallback",
++        "final result",
++        "mistake/accounting",
++      ]
++    ) {
++      assertStringIncludes(semantic, stage);
++    }
++    assertStringIncludes(
++      semantic,
++      "Verified spelling, format, or example corrections with unchanged meaning",
++    );
++    assertStringIncludes(
++      semantic,
++      "Construction tests do not prove compliance",
++    );
++    assertStringIncludes(
++      semantic,
++      "runtime fixtures do not prove prevention rates",
++    );
++    assertStringIncludes(
++      semantic,
++      "Low-risk wording with unchanged safeguards need not block approval for an absent model evaluation",
++    );
++    assertStringIncludes(
++      semantic,
++      "A claimed measured improvement requires relevant comparative evidence or a narrower claim",
++    );
++    assertStringIncludes(
++      semantic,
++      "Narrowing a claim does not resolve material safety risk",
++    );
++    assertStringIncludes(semantic, "version-matched evidence");
++    assertStringIncludes(semantic, "Unknown effects are not zero");
++    assertStringIncludes(semantic, "total task metrics");
++    assertStringIncludes(semantic, "Never invent measurements");
++    assertStringIncludes(
++      semantic,
++      "never require live services for harmless wording",
++    );
++  }
++});
++
++Deno.test("the one-target validation gate requires evidence relevant to changed behavior or triggered gates", () => {
++  const workflow = buildZooCodeReviewWorkflow();
++  const validation = sectionBetween(
++    workflow,
++    "## Phase 6: Targeted validation",
++    "## Phase 7: Verdict",
++  );
++  assertStringIncludes(validation, "**Evidence relevance:**");
++  assertStringIncludes(
++    validation,
++    "discriminating evidence for the changed behavior or for a triggered prompt-change checklist gate",
++  );
++  assertStringIncludes(
++    validation,
++    "prefer zero execution and record the reason",
++  );
++  // The gate still runs at most one validation under the same both-hold conditions.
++  assertStringIncludes(
++    validation,
++    "Run **exactly one** targeted validation only when **both** hold:",
++  );
++});
++
++Deno.test("the report carries a concise prompt-change disposition only when applicable", () => {
++  const workflow = buildZooCodeReviewWorkflow();
++  const output = workflow.slice(workflow.indexOf("## Output"));
++  assertStringIncludes(output, "**Prompt-change disposition:**");
++  assertStringIncludes(output, "only when the trigger applied");
++  assertStringIncludes(output, "`none — no triggered prompt-change items`");
++  assertStringIncludes(
++    output,
++    "Evidence level → Gate outcome → measured/unmeasured cost",
++  );
++  assertStringIncludes(
++    output,
++    "measured-improvement claims without relevant comparative evidence or a narrower claim stay open as gaps",
++  );
++});

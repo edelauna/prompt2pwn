@@ -80,24 +80,24 @@ if [ "$TOOL" = "claude" ] || [ "$TOOL" = "codex" ]; then
   fi
 fi
 
-if [ "$TOOL" = "claude" ]; then
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} claude "$@" <&0 &
-elif [ "$TOOL" = "codex" ]; then
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} codex "$@" <&0 &
-else
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} goose "$@" <&0 &
-fi
+case "$TOOL" in
+  claude|codex) client="$TOOL" ;;
+  *) client=goose ;;
+esac
+
+# Bash backgrounds commands with SIGINT ignored. Restore it before exec so
+# terminal Ctrl-C reaches the client as an interrupt, not a container stop.
+python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+  setpriv --reuid "$HOST_UID" --regid "$HOST_GID" --groups "$SUPP_GROUPS" "$client" "$@" <&0 &
 CHILD_PID=$!
 
-# Non-interactive Bash background jobs may inherit SIGINT as ignored.
-# Forward either container stop signal as TERM and allow the client to exit.
-trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM INT
-
-# An unsuccessful client exit still needs to shut down the inner daemon.
-EXIT_CODE=0
-wait "$CHILD_PID" || EXIT_CODE=$?
-while kill -0 "$CHILD_PID" 2>/dev/null; do
+trap 'WAIT_INTERRUPTED=1; kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM
+trap 'WAIT_INTERRUPTED=1' INT
+while :; do
+  WAIT_INTERRUPTED=0
+  EXIT_CODE=0
   wait "$CHILD_PID" || EXIT_CODE=$?
+  if [ "$WAIT_INTERRUPTED" -eq 0 ]; then break; fi
 done
 
 mapfile -t INNER_CONTAINERS < <(docker ps -q)

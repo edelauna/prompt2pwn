@@ -1,3 +1,4 @@
+import { PLAYWRIGHT_LAUNCHER } from "./playwright.ts";
 import { join } from "path";
 
 const CODEX_HOME_SEED_MARKER = ".prompt2pwn-codex-seed-version";
@@ -297,7 +298,6 @@ export async function syncCodexHomeVolume(
   const tmpDir = await Deno.makeTempDir({ prefix: "codex-seed-" });
   try {
     await Deno.mkdir(join(tmpDir, ".cache"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, ".local", "bin"), { recursive: true });
 
     const createRes = await new Deno.Command("docker", {
       args: ["create", "--name", tmpName, image],
@@ -327,24 +327,6 @@ export async function syncCodexHomeVolume(
       );
     }
 
-    const browserLauncher = ".local/bin/playwright-chromium";
-    const launcherCopy = await new Deno.Command("docker", {
-      args: [
-        "cp",
-        `${tmpName}:/home/goose/${browserLauncher}`,
-        `${tmpDir}/${browserLauncher}`,
-      ],
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    if (!launcherCopy.success) {
-      throw new Error(
-        `docker cp failed for ${browserLauncher}: ${
-          new TextDecoder().decode(launcherCopy.stderr)
-        }`,
-      );
-    }
-
     const tunneltoCpRes = await new Deno.Command("docker", {
       args: [
         "cp",
@@ -362,6 +344,10 @@ export async function syncCodexHomeVolume(
       );
     }
 
+    await Deno.writeTextFile(
+      join(tmpDir, "playwright-chromium"),
+      PLAYWRIGHT_LAUNCHER,
+    );
     await Deno.writeTextFile(join(tmpDir, CODEX_HOME_SEED_MARKER), seedVersion);
 
     const volCpRes = await new Deno.Command("docker", {
@@ -377,11 +363,12 @@ export async function syncCodexHomeVolume(
         "-c",
         [
           "mkdir -p /target/.cache /target/.codex /target/.local/bin",
-          "cp -a /seed/.local/bin/playwright-chromium /target/.local/bin/playwright-chromium",
           "rm -rf /target/.cache/ms-playwright",
           "cp -a /seed/.cache/ms-playwright /target/.cache/ms-playwright",
           "rm -rf /target/.tunnelto",
           "cp -a /seed/.tunnelto /target/.tunnelto",
+          "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
+          "chmod +x /target/.local/bin/playwright-chromium",
           `cp /seed/${CODEX_HOME_SEED_MARKER} /target/${CODEX_HOME_SEED_MARKER}`,
         ].join(" && "),
       ],

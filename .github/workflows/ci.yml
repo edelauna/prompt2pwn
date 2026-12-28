@@ -15,6 +15,8 @@ jobs:
       - uses: jdx/mise-action@v3
         with:
           cache: true
+      - name: Entrypoint lifecycle smoke
+        run: timeout 25s python3 src/tests/entrypoint_smoke.py
       - run: deno task check
       - run: deno task test
       - name: Review-workflow package tests (mcp-xai scoped, excludes opt-in Docker smoke)
@@ -101,7 +103,7 @@ jobs:
         run: deno task start preflight
       - name: Compile and run launch
         run: |
-          script -q -c "deno task compile:linux && mv out/prompt2pwn prompt2pwn-linux-amd64 && ./prompt2pwn-linux-amd64 launch --yes --no-priv info && ./prompt2pwn-linux-amd64 launch --tool claude --yes --no-priv -- --version && ./prompt2pwn-linux-amd64 launch --tool codex --yes --no-priv -- --version"
+          script -eq -c "deno task compile:linux && mv out/prompt2pwn prompt2pwn-linux-amd64 && ./prompt2pwn-linux-amd64 launch --yes --no-priv info && ./prompt2pwn-linux-amd64 launch --tool claude --yes --no-priv -- --version && ./prompt2pwn-linux-amd64 launch --tool codex --yes --no-priv -- --version"
 
   docker-smoke:
     if: ${{ !startsWith(github.ref, 'refs/tags/v') }}

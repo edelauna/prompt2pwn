@@ -633,14 +633,26 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
     );
     assert(syncRun);
     const shellSnippet = syncRun[syncRun.length - 1];
-    assertEquals(shellSnippet.includes("rm -rf /target/.local"), true);
+    assertEquals(shellSnippet.includes("rm -rf /target/.local"), false);
     assertEquals(
-      shellSnippet.includes("cp -a /seed/.local /target/.local"),
+      shellSnippet.includes("cp -an /seed/.local/. /target/.local"),
       true,
     );
     assertEquals(
       shellSnippet.includes("cp -a /seed/.local /target/.local/.local"),
       false,
+    );
+    assertEquals(
+      shellSnippet.includes(
+        "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
+      ),
+      true,
+    );
+    assertEquals(
+      writes.some(({ path, content }) =>
+        path.endsWith("/playwright-chromium") && content.includes("exec ")
+      ),
+      true,
     );
     assertEquals(
       writes.some((entry) =>

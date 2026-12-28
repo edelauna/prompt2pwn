@@ -1,3 +1,4 @@
+import { PLAYWRIGHT_LAUNCHER } from "./playwright.ts";
 import { join } from "path";
 
 const CLAUDE_HOME_SEED_MARKER = ".prompt2pwn-claude-seed-version";
@@ -170,6 +171,10 @@ export async function syncClaudeHomeVolume(
     }
 
     await Deno.writeTextFile(
+      join(tmpDir, "playwright-chromium"),
+      PLAYWRIGHT_LAUNCHER,
+    );
+    await Deno.writeTextFile(
       join(tmpDir, CLAUDE_HOME_SEED_MARKER),
       seedVersion,
     );
@@ -186,13 +191,14 @@ export async function syncClaudeHomeVolume(
         "sh",
         "-c",
         [
-          "mkdir -p /target/.cache",
-          "rm -rf /target/.local",
-          "cp -a /seed/.local /target/.local",
+          "mkdir -p /target/.cache /target/.local/bin",
+          "cp -an /seed/.local/. /target/.local",
           "rm -rf /target/.cache/ms-playwright",
           "cp -a /seed/.cache/ms-playwright /target/.cache/ms-playwright",
           "rm -rf /target/.tunnelto",
           "cp -a /seed/.tunnelto /target/.tunnelto",
+          "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
+          "chmod +x /target/.local/bin/playwright-chromium",
           `cp /seed/${CLAUDE_HOME_SEED_MARKER} /target/${CLAUDE_HOME_SEED_MARKER}`,
         ].join(" && "),
       ],

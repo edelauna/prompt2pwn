@@ -72,15 +72,6 @@ USER goose
 # Install Playwright-managed Chromium as goose user so the cache lands in /home/goose/.cache/ms-playwright/
 RUN npx playwright@latest install chromium
 
-# Write a stable wrapper so callers never need to know the versioned chromium path
-RUN printf '%s\n' '#!/bin/sh' \
-    'chrome=$(find /home/goose/.cache/ms-playwright -name chrome -type f | sort -V | tail -n 1)' \
-    '[ -n "$chrome" ] && [ -x "$chrome" ] || { echo "Playwright Chromium is unavailable" >&2; exit 1; }' \
-    'exec "$chrome" "$@"' \
-    > /home/goose/.local/bin/playwright-chromium && \
-    chmod +x /home/goose/.local/bin/playwright-chromium && \
-    /home/goose/.local/bin/playwright-chromium --version
-
 # Installing Claude
 RUN curl -fsSL https://claude.ai/install.sh | bash
 

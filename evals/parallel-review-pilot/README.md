@@ -71,3 +71,19 @@ Pass `--expected-model claude-sonnet-5-6` to `metrics.py` to audit transcript
 metadata as well. Review any model mismatch, unexpected tool, configured MCP
 server, web search, or outside-case file read before including the trial in the
 analysis. This is a retrospective check alongside the isolation probes.
+
+Use `run_pilot.py` for the full serial matrix. Arrange the private run root with
+case archives and patches under `evidence/`, the renderer output under
+`prompts/`, and an `evidence.sha256` manifest with entries for each archive and
+patch. The driver verifies archive commit IDs and evidence and prompt checksums
+before starting. Use `--plan-only` to verify inputs without model calls.
+
+```sh
+python3 evals/parallel-review-pilot/run_pilot.py "$PRIVATE_RUN_ROOT" \
+  --claude "$CLAUDE_EXECUTABLE" --auth-file "$CLAUDE_AUTH_FILE"
+```
+
+If the worker exits early, inspect the previous attempt and confirm it is
+terminal before using `--continue-existing`. The driver preserves previous
+attempts and starts only the unassigned trials. Keep `judge/trial-map.jsonl`
+private until after judging.

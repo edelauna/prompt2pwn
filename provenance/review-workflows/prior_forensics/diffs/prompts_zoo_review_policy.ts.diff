@@ -1,0 +1,1011 @@
+--- /tmp/prompt2pwn-forensics/app/prompts/zoo_review_policy.ts	2026-09-18 13:50:33.000000000 +0000
++++ prompts/zoo_review_policy.ts	2026-10-15 07:27:59.298482959 +0000
+@@ -1,23 +1,60 @@
+ /**
+  * Structured, testable policy objects for the lightweight Zoo Code
+  * single-parent review workflow rendered by `prompts/zoo_code_review.ts`.
++ * The triggered prompt-change checklist and evidence rules near the end are
++ * narrowly shared data rendered by both this workflow and the parallel
++ * workflow in `prompts/parallel_code_review.ts`.
+  *
+  * Everything the lightweight workflow claims about evidence collection,
+- * budget accounting, dirty-snapshot fingerprinting, remote-artifact
+- * provenance, CI ownership, and verdict selection is defined here as data
+- * and rendered into the workflow, so the instruction text and the
+- * enforcement helpers cannot drift apart. Pure constants and pure functions
+- * only: no I/O, no state, no delegation.
++ * budget partitioning, dirty-snapshot fingerprinting, remote-artifact
++ * provenance, CI evidence synthesis (mutation and lifecycle/model-check
++ * classifications), conditional runtime introspection, CI ownership, and
++ * verdict selection is defined here as data and rendered into the workflow,
++ * so the instruction text and the enforcement helpers cannot drift apart.
++ * Pure constants and pure functions only: no I/O, no state, no delegation.
+  */
+ 
+ // ---------------------------------------------------------------------------
+ // Budget policy (per executed program/API request, never per shell wrapper)
+ // ---------------------------------------------------------------------------
+ 
++/** Evidence-unit partition for the lightweight workflow. This is the single
++ * authoritative budget table: it covers the enumerated snapshot plan, CI
++ * synthesis, conditional runtime introspection, and the targeted validation.
++ * The one conditional protective-history query has no reservation of its
++ * own: it shares the snapshot reservation and may spend only a snapshot unit
++ * left unspent by the executed snapshot plan; when none remains it is
++ * reported unavailable due to the exhausted reservation. The pre-enumerated
++ * snapshot plan never consumes the whole budget: fixed reservations keep
++ * room for the other phases, so CI evidence collection cannot be starved by
++ * snapshot collection. Reservations are per phase, not cumulative discounts:
++ * unspent units do not transfer between reservations, and a phase that needs
++ * more than its reservation records a gap instead of borrowing. */
++export const ZOO_EVIDENCE_BUDGET_PARTITION = {
++  /** Enumerated snapshot plan (the largest plan is the PR exact-match plan).
++   * The shared protective-history allowance comes out of this reservation:
++   * the one conditional protective-history query (`git log -S`) runs only
++   * while at least one reserved snapshot unit remains unspent. */
++  snapshot: 9,
++  /** CI evidence synthesis: at most two API/program operations. */
++  ciSynthesis: 2,
++  /** Conditional read-only runtime introspection: one helper call. */
++  runtimeIntrospection: 1,
++  /** Optional targeted validation: one repository-native test target. */
++  targetedValidation: 1,
++} as const;
++
+ /** Hard ceiling on read-only evidence units for the lightweight workflow.
+- * Equals the unit total of the largest enumerated evidence plan
+- * (`ZOO_BRANCH_EVIDENCE_PLAN`), so the pre-enumerated plan always fits. */
+-export const MAX_ZOO_REVIEW_EVIDENCE_UNITS = 10;
++ * Equals the partition total; the largest enumerated snapshot plan fits
++ * inside the snapshot reservation and the shared protective-history query
++ * spends only a snapshot unit that plan leaves unspent, so snapshot and
++ * history collection always leave the CI-synthesis, introspection, and
++ * validation reservations intact. */
++export const MAX_ZOO_REVIEW_EVIDENCE_UNITS =
++  ZOO_EVIDENCE_BUDGET_PARTITION.snapshot +
++  ZOO_EVIDENCE_BUDGET_PARTITION.ciSynthesis +
++  ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection +
++  ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation;
+ 
+ /** At most one dynamic validation target is ever executed. */
+ export const MAX_ZOO_REVIEW_VALIDATION_TARGETS = 1;
+@@ -54,8 +91,17 @@
+ }
+ 
+ export interface ZooEvidencePlan {
+-  mode: "branch" | "pr-exact-match" | "pr-remote-only";
++  mode:
++    | "branch"
++    | "pr-exact-match"
++    | "pr-remote-only"
++    | "protective-history"
++    | "ci-synthesis";
+   items: readonly ZooEvidenceItem[];
++  /** Upper bound on units actually executed. Set when plan items are
++   * mutually exclusive by their conditions; defaults to the summed unit
++   * cost. */
++  executedUnitCeiling?: number;
+ }
+ 
+ /** Total budget units a plan consumes when executed as enumerated. */
+@@ -63,11 +109,27 @@
+   return plan.items.reduce((sum, item) => sum + item.unitCost, 0);
+ }
+ 
++/** Upper bound on units a plan can actually execute, honoring mutual
++ * exclusions declared by `executedUnitCeiling`. */
++export function zooPlanExecutedUnits(plan: ZooEvidencePlan): number {
++  return plan.executedUnitCeiling ?? zooEvidencePlanUnits(plan);
++}
++
+ /** A plan is budget-coherent only when its enumerated units fit the ceiling. */
+ export function zooPlanIsWithinBudget(plan: ZooEvidencePlan): boolean {
+   return zooEvidencePlanUnits(plan) <= MAX_ZOO_REVIEW_EVIDENCE_UNITS;
+ }
+ 
++/** Reserved snapshot units the executed snapshot plan leaves for the shared
++ * conditional protective-history query; that query may run only while at
++ * least one remains. */
++export function zooSnapshotUnitsRemainingForProtectiveHistory(
++  plan: ZooEvidencePlan,
++): number {
++  return ZOO_EVIDENCE_BUDGET_PARTITION.snapshot -
++    zooPlanExecutedUnits(plan);
++}
++
+ /** Returns the first forbidden compound operator embedded in an item, if any.
+  * Used by tests to prove the enumerated plans never smuggle commands. */
+ export function findForbiddenCompoundOperator(
+@@ -149,32 +211,14 @@
+       unitCost: 1,
+     },
+     {
+-      id: "branch-committed-patch-hash",
+-      purpose:
+-        "Digest the captured committed patch bytes for the dirty fingerprint.",
+-      program: "git",
+-      args: ["hash-object", "--stdin"],
+-      captures: ["digest of the committed patch bytes"],
+-      unitCost: 1,
+-      condition: HASH_CONDITION,
+-    },
+-    {
+-      id: "branch-staged-patch-hash",
+-      purpose:
+-        "Digest the captured staged patch bytes for the dirty fingerprint.",
+-      program: "git",
+-      args: ["hash-object", "--stdin"],
+-      captures: ["digest of the staged patch bytes"],
+-      unitCost: 1,
+-      condition: HASH_CONDITION,
+-    },
+-    {
+-      id: "branch-unstaged-patch-hash",
++      id: "branch-patch-hashes",
+       purpose:
+-        "Digest the captured unstaged patch bytes for the dirty fingerprint.",
++        "Digest the captured committed, staged, and unstaged patch bytes, fed in that fixed order separated by a fixed one-byte marker, for the dirty fingerprint.",
+       program: "git",
+       args: ["hash-object", "--stdin"],
+-      captures: ["digest of the unstaged patch bytes"],
++      captures: [
++        "digest of the ordered committed, staged, and unstaged patch bytes",
++      ],
+       unitCost: 1,
+       condition: HASH_CONDITION,
+     },
+@@ -351,13 +395,132 @@
+   ],
+ };
+ 
+-/** All enumerated plans must fit the evidence budget; tests enforce this. */
++/** The one conditional protective-history query. It has no reservation of
++ * its own: it shares the snapshot reservation and may run only while the
++ * executed snapshot plan left at least one reserved snapshot unit. It
++ * locates the commit that added a removed or weakened protective guard so
++ * the removal is judged against the adding commit's stated rationale, never
++ * guessed. At most one query runs per review; when no snapshot unit remains
++ * the inspection is explicitly unavailable due to the exhausted reservation,
++ * recorded as a gap, and a safety-relevant removal escalates instead of
++ * borrowing a unit. */
++export const ZOO_PROTECTIVE_HISTORY_PLAN: ZooEvidencePlan = {
++  mode: "protective-history",
++  items: [
++    {
++      id: "protective-history",
++      purpose:
++        "Locate the commit that added the removed or weakened protective guard and read its message before judging the removal.",
++      program: "git",
++      args: [
++        "log",
++        "-S",
++        "<removed-or-weakened-snippet>",
++        "--oneline",
++        "--",
++        "<file>",
++      ],
++      captures: [
++        "adding commit hash and subject line",
++        "adding commit message rationale when present",
++      ],
++      unitCost: 1,
++      condition:
++        "only when the diff removes or weakens a protective guard (validation, auth/authz, rate limit, retry/backoff, recovery, lifecycle authorization, terminal-state guard); runs at most once per review and only while the executed snapshot plan left at least one reserved snapshot unit in the shared reservation; when no snapshot unit remains the query is unavailable due to the exhausted snapshot reservation: record the inspection as a gap and escalate when the removal looks safety-relevant",
++    },
++  ],
++};
++
++// ---------------------------------------------------------------------------
++// CI evidence synthesis plan: inspect summaries/warnings, then bounded detail
++// ---------------------------------------------------------------------------
++
++/** CI evidence synthesis for the exact snapshot. Items 1 and 2 are mutually
++ * exclusive by target kind, so at most two operations execute, exactly the
++ * reserved `ciSynthesis` partition. */
++export const ZOO_CI_SYNTHESIS_PLAN: ZooEvidencePlan = {
++  mode: "ci-synthesis",
++  executedUnitCeiling: 2,
++  items: [
++    {
++      id: "ci-checks-pr",
++      purpose:
++        "Inspect the PR's check rollup bound to the exact head SHA: names, states, buckets, conclusions, completion times, warnings, advisory summaries, and incomplete runs — the conclusions alone are never the evidence.",
++      program: "gh",
++      args: [
++        "pr",
++        "view",
++        "<number>",
++        "--repo",
++        "<owner>/<repo>",
++        "--json",
++        "headRefOid,statusCheckRollup",
++      ],
++      captures: [
++        "exact-head gate SHA (headRefOid)",
++        "per-check name, state, bucket, conclusion, and completion time",
++        "warnings, advisory summaries, and incomplete runs surfaced by checks",
++      ],
++      unitCost: 1,
++      condition:
++        "the target is a PR and the exact-SHA gate passed; a failed gate makes this stale evidence, never a pass",
++    },
++    {
++      id: "ci-checks-branch",
++      purpose:
++        "Inspect the branch's recent workflow runs for the exact HEAD SHA: statuses, conclusions, warnings, advisory summaries, and incomplete runs.",
++      program: "gh",
++      args: [
++        "run",
++        "list",
++        "--branch",
++        "<branch>",
++        "--limit",
++        "10",
++        "--json",
++        "headSha,name,status,conclusion,createdAt,url",
++      ],
++      captures: [
++        "per-run name, status, conclusion, head SHA, and URL",
++        "warnings, advisory summaries, and incomplete runs for the exact HEAD",
++      ],
++      unitCost: 1,
++      condition:
++        "the target is a branch/ref and remote CI evidence is reachable; offline is recorded unavailable, never failed",
++    },
++    {
++      id: "ci-artifact-detail",
++      purpose:
++        "One bounded detail request for the snapshot's run: mutation warnings/artifacts or lifecycle/model-check summaries, scoped to changed packages and lines, with relevant mutant detail capped and the remaining count summarized. When no mutation or lifecycle evidence exists but bot-review provenance does, this same request may fetch the review provenance instead.",
++      program: "gh",
++      args: ["api", "<one-discovered-summary-or-artifact-endpoint>"],
++      captures: [
++        "mutation classifications (killed, timeout, survived, no-coverage, ignored counts)",
++        "lifecycle/model-check witness classifications with stated bounds",
++        "remaining unexamined mutant or artifact count when capped",
++      ],
++      unitCost: 1,
++      condition:
++        "only when the summary inspection shows a relevant gap, truncation, or incomplete evidence, or when bot-review provenance is needed; the endpoint comes from the discovered CI configuration, never guessed",
++    },
++  ],
++};
++
++/** Snapshot plans that establish the reviewed snapshot. */
+ export const ZOO_REVIEW_EVIDENCE_PLANS: readonly ZooEvidencePlan[] = [
+   ZOO_BRANCH_EVIDENCE_PLAN,
+   ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN,
+   ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN,
+ ];
+ 
++/** Every enumerated plan including the protective-history query and CI
++ * synthesis; compound-operator and uniqueness checks cover all of them. */
++export const ZOO_REVIEW_ALL_EVIDENCE_PLANS: readonly ZooEvidencePlan[] = [
++  ...ZOO_REVIEW_EVIDENCE_PLANS,
++  ZOO_PROTECTIVE_HISTORY_PLAN,
++  ZOO_CI_SYNTHESIS_PLAN,
++];
++
+ export type ZooPrEvidenceMode = "pr-exact-match" | "pr-remote-only";
+ 
+ /** Selects the PR evidence mode from verified facts only: the local
+@@ -436,6 +599,178 @@
+   return input.artifactHeadSha === input.snapshotHeadSha ? "current" : "stale";
+ }
+ 
++/** jq projection for the portable REST PR metadata request. */
++export const ZOO_PR_REST_METADATA_JQ =
++  "{number: .number, url: .html_url, baseRepo: .base.repo.full_name, baseSha: .base.sha, headSha: .head.sha, headRepo: .head.repo.full_name}";
++
++/** Exact argument vector of the portable REST PR metadata request. The
++ * endpoint placeholder is substituted with the verified owner/repo/number. */
++export const ZOO_PR_REST_METADATA_ARGS = [
++  "api",
++  "--hostname",
++  "github.com",
++  "repos/<owner>/<repo>/pulls/<number>",
++  "--jq",
++  ZOO_PR_REST_METADATA_JQ,
++] as const;
++
++export interface ZooPrRestMetadata {
++  number: number;
++  url: string;
++  baseRepo: string;
++  baseSha: string;
++  headSha: string;
++  crossRepository: boolean;
++  headRepo: string;
++}
++
++/** Parses the REST metadata projection. Cross-repository status is derived
++ * case-insensitively from the base and head repository slugs. Returns null
++ * when the projection shape is incomplete. */
++export function parseZooPrRestMetadata(
++  payload: unknown,
++): ZooPrRestMetadata | null {
++  if (
++    typeof payload !== "object" || payload === null || Array.isArray(payload)
++  ) {
++    return null;
++  }
++  const record = payload as Record<string, unknown>;
++  const stringField = (value: unknown): string | null =>
++    typeof value === "string" && value.length > 0 ? value : null;
++  const number = record.number;
++  const url = stringField(record.url);
++  const baseRepo = stringField(record.baseRepo);
++  const baseSha = stringField(record.baseSha);
++  const headSha = stringField(record.headSha);
++  const headRepo = stringField(record.headRepo);
++  if (
++    typeof number !== "number" || !Number.isSafeInteger(number) ||
++    url === null || baseRepo === null || baseSha === null ||
++    headSha === null || headRepo === null
++  ) {
++    return null;
++  }
++  return {
++    number,
++    url,
++    baseRepo,
++    baseSha,
++    headSha,
++    headRepo,
++    crossRepository: baseRepo.toLowerCase() !== headRepo.toLowerCase(),
++  };
++}
++
++/** Validates the parsed REST metadata against the requested target.
++ * Owner/repo slugs compare case-insensitively; the PR number is exact. */
++export function validateZooPrRestMetadataTarget(
++  metadata: ZooPrRestMetadata,
++  target: { owner: string; repo: string; number: string },
++): "ok" | "target-mismatch" {
++  const expectedNumber = Number(target.number);
++  const numberMatches = Number.isSafeInteger(expectedNumber) &&
++    metadata.number === expectedNumber;
++  const slugMatches = metadata.baseRepo.toLowerCase() ===
++      `${target.owner}/${target.repo}`.toLowerCase() ||
++    metadata.url.toLowerCase() ===
++      `https://github.com/${target.owner}/${target.repo}/pull/${
++        Number.isSafeInteger(expectedNumber) ? expectedNumber : target.number
++      }`.toLowerCase();
++  return numberMatches && slugMatches ? "ok" : "target-mismatch";
++}
++
++/** Documented `gh pr checks` TSV states (state names are gh's uppercase
++ * mapping of the check-run states). */
++export const ZOO_REQUIRED_CHECK_KNOWN_STATES = [
++  "PASS",
++  "FAIL",
++  "SKIPPING",
++  "PENDING",
++  "NEUTRAL",
++] as const;
++
++export interface ZooRequiredCheck {
++  name: string;
++  state: (typeof ZOO_REQUIRED_CHECK_KNOWN_STATES)[number];
++}
++
++/** Parses the documented `gh pr checks --required` TSV shape: one check per
++ * non-empty line; the first column is the check name and exactly one column
++ * carries a documented state. Any shape violation rejects the whole output. */
++export function parseZooRequiredChecksOutput(
++  output: string,
++): ZooRequiredCheck[] | null {
++  if (output.trim().length === 0) return null;
++  const checks: ZooRequiredCheck[] = [];
++  for (const line of output.split("\n")) {
++    if (line.trim().length === 0) continue;
++    const columns = line.split("\t").map((column) => column.trim());
++    if (columns.length < 4 || columns[0].length === 0) return null;
++    const state = columns.slice(1).find((column) =>
++      (ZOO_REQUIRED_CHECK_KNOWN_STATES as readonly string[]).includes(column)
++    );
++    if (state === undefined) return null;
++    checks.push({
++      name: columns[0],
++      state: state as ZooRequiredCheck["state"],
++    });
++  }
++  return checks.length > 0 ? checks : null;
++}
++
++/** jq projection for the bounded review-provenance request: the five
++ * verifiable provenance fields plus the associated SHA, per review artifact. */
++export const ZOO_PR_REVIEW_PROVENANCE_JQ =
++  "[.[] | {author: .user.login, authorType: .user.type, id: .id, url: .html_url, submittedAt: .submitted_at, associatedSha: .commit_id}]";
++
++/** Exact argument vector of the bounded review-provenance request. The
++ * endpoint placeholder is substituted with the verified owner/repo/number. */
++export const ZOO_PR_REVIEW_PROVENANCE_ARGS = [
++  "api",
++  "--hostname",
++  "github.com",
++  "repos/<owner>/<repo>/pulls/<number>/reviews",
++  "--jq",
++  ZOO_PR_REVIEW_PROVENANCE_JQ,
++] as const;
++
++export interface ZooPrReviewProvenanceEntry {
++  author: string | null;
++  authorType: string | null;
++  id: number | null;
++  url: string | null;
++  submittedAt: string | null;
++  associatedSha: string | null;
++}
++
++/** Parses the provenance projection. Fields keep their absence as null so
++ * attribution classification can treat them as unattributed. Returns null
++ * when the projection shape is not an array of objects. */
++export function parseZooPrReviewProvenance(
++  payload: unknown,
++): ZooPrReviewProvenanceEntry[] | null {
++  if (!Array.isArray(payload)) return null;
++  const entries: ZooPrReviewProvenanceEntry[] = [];
++  for (const item of payload) {
++    if (typeof item !== "object" || item === null || Array.isArray(item)) {
++      return null;
++    }
++    const record = item as Record<string, unknown>;
++    const stringField = (value: unknown): string | null =>
++      typeof value === "string" ? value : null;
++    entries.push({
++      author: stringField(record.author),
++      authorType: stringField(record.authorType),
++      id: typeof record.id === "number" ? record.id : null,
++      url: stringField(record.url),
++      submittedAt: stringField(record.submittedAt),
++      associatedSha: stringField(record.associatedSha),
++    });
++  }
++  return entries;
++}
++
+ // ---------------------------------------------------------------------------
+ // CI ownership: discovered per repository, never a universal list
+ // ---------------------------------------------------------------------------
+@@ -452,6 +787,335 @@
+ } as const;
+ 
+ // ---------------------------------------------------------------------------
++// CI synthesis policy: inspect and synthesize, never just the conclusion
++// ---------------------------------------------------------------------------
++
++export const ZOO_CI_SYNTHESIS_POLICY = {
++  inspectFirst:
++    "Inspect the run summary and warnings bound to the exact snapshot before any conclusion; final conclusions alone are never the evidence.",
++  /** Classes a green exact-SHA conclusion can never erase. */
++  greenCannotErase: [
++    "warnings",
++    "advisory summaries",
++    "incomplete runs",
++    "mutation survivors",
++    "no-coverage mutants",
++    "timeout concentration",
++    "ignored exclusions",
++    "bounded-model limitations",
++  ] as const,
++  boundedDetail:
++    "Fetch bounded artifact detail only for a relevant gap, truncation, or incomplete evidence; scope it to the changed packages and lines; cap the relevant mutant detail shown and summarize the remaining count.",
++  unavailable:
++    "A missing artifact or summary is unavailable evidence, never an automatic code failure; an advisory incomplete run or generation failure is a coverage gap, never an automatic code failure.",
++  reportRequirement:
++    "Every lifecycle/model-check claim in the report must state its bounds and its production relationship.",
++} as const;
++
++// ---------------------------------------------------------------------------
++// Mutation evidence synthesis (Stryker-class artifacts and summaries)
++// ---------------------------------------------------------------------------
++
++/** Grounded concentration thresholds for timeout mutants. Timeout evidence is
++ * supporting only when isolated; concentrated timeouts are inconclusive. The
++ * rate comparison applies only when the artifact reports enough data. */
++export const ZOO_MUTATION_TIMEOUT_CONCENTRATION = {
++  /** More than 10 timeouts is concentrated regardless of the total. */
++  absoluteLimit: 10,
++  /** More than this percent of reported mutants in timeout is concentrated. */
++  rateLimitPercent: 15,
++  /** The rate comparison needs at least this many reported mutants. */
++  minDenominatorForRate: 20,
++} as const;
++
++export function zooMutationTimeoutIsConcentrated(input: {
++  timeout: number;
++  totalReported: number;
++}): boolean {
++  if (input.timeout > ZOO_MUTATION_TIMEOUT_CONCENTRATION.absoluteLimit) {
++    return true;
++  }
++  if (
++    input.totalReported <
++      ZOO_MUTATION_TIMEOUT_CONCENTRATION.minDenominatorForRate
++  ) {
++    return false;
++  }
++  // Integer comparison so the boundary is exact: no float rounding can move
++  // exactly 15 percent above the limit.
++  return input.timeout * 100 >
++    ZOO_MUTATION_TIMEOUT_CONCENTRATION.rateLimitPercent * input.totalReported;
++}
++
++export type ZooMutationClass =
++  | "killed"
++  | "timeout"
++  | "survived"
++  | "no-coverage"
++  | "ignored"
++  | "none";
++
++export type ZooMutationDisposition =
++  | "supporting"
++  | "finding"
++  | "coverage-finding"
++  | "inconclusive"
++  | "inspect-exclusion"
++  | "neutral"
++  | "unavailable";
++
++export interface ZooMutationEvidenceSummary {
++  /** False means the artifact or summary is missing: unavailable, never a
++   * failure. */
++  artifactAvailable: boolean;
++  /** False means an advisory incomplete run or a generation failure: a
++   * coverage gap, never an automatic code failure. */
++  reportComplete: boolean;
++  totalReported: number;
++  killed: number;
++  timeout: number;
++  survived: number;
++  /** Survivors relevant to changed behavior and not equivalent mutants. */
++  survivedRelevantNotEquivalent: number;
++  noCoverage: number;
++  ignored: number;
++}
++
++export interface ZooMutationSynthesis {
++  artifact: "available" | "unavailable";
++  timeoutConcentrated: boolean;
++  relevantSurvivors: number;
++  perClass: Record<ZooMutationClass, ZooMutationDisposition>;
++  coverageGaps: string[];
++  actionableFindings: number;
++  notes: string[];
++}
++
++/** Decision table: mutation classes to dispositions. Killed is supporting
++ * only; isolated timeouts are supporting; concentrated timeouts are
++ * inconclusive; relevant non-equivalent survivors are findings; no-coverage
++ * mutants over changed executable behavior are coverage findings; ignored
++ * mutants are never success and need their bounded exclusion reason; no
++ * mutants is neutral; a missing artifact is unavailable, never a failure. */
++export function synthesizeZooMutationEvidence(
++  summary: ZooMutationEvidenceSummary,
++): ZooMutationSynthesis {
++  if (!summary.artifactAvailable) {
++    return {
++      artifact: "unavailable",
++      timeoutConcentrated: false,
++      relevantSurvivors: 0,
++      perClass: {
++        killed: "unavailable",
++        timeout: "unavailable",
++        survived: "unavailable",
++        "no-coverage": "unavailable",
++        ignored: "unavailable",
++        none: "neutral",
++      },
++      coverageGaps: [],
++      actionableFindings: 0,
++      notes: [
++        "mutation artifact or summary unavailable — recorded as unavailable, never a failure",
++      ],
++    };
++  }
++  const timeoutConcentrated = zooMutationTimeoutIsConcentrated({
++    timeout: summary.timeout,
++    totalReported: summary.totalReported,
++  });
++  const coverageGaps: string[] = [];
++  if (!summary.reportComplete) {
++    coverageGaps.push(
++      "advisory incomplete run or generation failure — coverage gap, never an automatic code failure",
++    );
++  }
++  if (summary.noCoverage > 0) {
++    coverageGaps.push(
++      `${summary.noCoverage} no-coverage mutant(s) over changed executable behavior — coverage finding`,
++    );
++  }
++  const relevantSurvivors = Math.min(
++    summary.survived,
++    summary.survivedRelevantNotEquivalent,
++  );
++  const notes: string[] = [];
++  if (summary.ignored > 0) {
++    notes.push(
++      `${summary.ignored} ignored mutant(s): inspect the bounded exclusion reason when relevant; never counted as success`,
++    );
++  }
++  if (timeoutConcentrated) {
++    notes.push(
++      "timeout evidence is concentrated — inconclusive, not supporting",
++    );
++  } else if (summary.timeout > 0) {
++    notes.push("isolated timeouts are supporting only");
++  }
++  if (summary.totalReported === 0) {
++    notes.push("no mutants reported — neutral");
++  }
++  return {
++    artifact: "available",
++    timeoutConcentrated,
++    relevantSurvivors,
++    perClass: {
++      killed: summary.killed > 0 ? "supporting" : "neutral",
++      timeout: timeoutConcentrated
++        ? "inconclusive"
++        : summary.timeout > 0
++        ? "supporting"
++        : "neutral",
++      survived: relevantSurvivors > 0 ? "finding" : "neutral",
++      "no-coverage": summary.noCoverage > 0 ? "coverage-finding" : "neutral",
++      ignored: summary.ignored > 0 ? "inspect-exclusion" : "neutral",
++      none: "neutral",
++    },
++    coverageGaps,
++    actionableFindings: relevantSurvivors,
++    notes,
++  };
++}
++
++// ---------------------------------------------------------------------------
++// Lifecycle / model-check witness classification
++// ---------------------------------------------------------------------------
++
++export const ZOO_LIFECYCLE_WITNESS_CLASSES = [
++  "production-backed-bounded",
++  "abstract-bounded",
++  "known-unsafe-witness",
++  "proxy-partial",
++  "planned-only",
++  "type-static-convention",
++] as const;
++
++export type ZooLifecycleWitnessClass =
++  (typeof ZOO_LIFECYCLE_WITNESS_CLASSES)[number];
++
++export type ZooLifecycleDisposition =
++  | "supporting"
++  | "fail"
++  | "escalate"
++  | "coverage-gap"
++  | "no-proof-claim";
++
++export interface ZooLifecycleWitnessInput {
++  previousClass: ZooLifecycleWitnessClass | null;
++  currentClass: ZooLifecycleWitnessClass;
++  newViolations: boolean;
++  lostReachability: boolean;
++  stateBudgetExhausted: boolean;
++  reportStatesBoundsAndProductionRelationship: boolean;
++}
++
++export interface ZooLifecycleSynthesis {
++  disposition: ZooLifecycleDisposition;
++  forbidsProofClaim: boolean;
++  reasons: string[];
++}
++
++/** Decision table: lifecycle/model-check witness classes. New violations,
++ * changed witness classes, lost reachability, and state-budget exhaustion
++ * cause FAIL or ESCALATE. An unchanged known-unsafe witness is not a new
++ * finding but forbids a proof claim. A report that does not state its bounds
++ * and production relationship is a coverage gap. */
++export function classifyZooLifecycleWitness(
++  input: ZooLifecycleWitnessInput,
++): ZooLifecycleSynthesis {
++  if (input.newViolations) {
++    return {
++      disposition: "fail",
++      forbidsProofClaim: true,
++      reasons: ["new violations in the model-check report"],
++    };
++  }
++  if (input.lostReachability) {
++    return {
++      disposition: "escalate",
++      forbidsProofClaim: true,
++      reasons: ["reachability lost relative to the prior report"],
++    };
++  }
++  if (input.stateBudgetExhausted) {
++    return {
++      disposition: "escalate",
++      forbidsProofClaim: true,
++      reasons: ["state-space budget exhausted before completion"],
++    };
++  }
++  if (
++    input.previousClass !== null && input.previousClass !== input.currentClass
++  ) {
++    return {
++      disposition: "escalate",
++      forbidsProofClaim: true,
++      reasons: [
++        `witness class changed from ${input.previousClass} to ${input.currentClass}`,
++      ],
++    };
++  }
++  if (!input.reportStatesBoundsAndProductionRelationship) {
++    return {
++      disposition: "coverage-gap",
++      forbidsProofClaim: true,
++      reasons: [
++        "report does not state its bounds and production relationship",
++      ],
++    };
++  }
++  if (
++    input.currentClass === "production-backed-bounded" ||
++    input.currentClass === "abstract-bounded"
++  ) {
++    return { disposition: "supporting", forbidsProofClaim: false, reasons: [] };
++  }
++  if (input.currentClass === "known-unsafe-witness") {
++    return {
++      disposition: "no-proof-claim",
++      forbidsProofClaim: true,
++      reasons: [
++        "unchanged known-unsafe witness: not a new finding, proof claim forbidden",
++      ],
++    };
++  }
++  return {
++    disposition: "no-proof-claim",
++    forbidsProofClaim: true,
++    reasons: [`${input.currentClass} witness is context, never a proof claim`],
++  };
++}
++
++// ---------------------------------------------------------------------------
++// Runtime-state introspection policy (read-only Zoo Code / VS Code Server)
++// ---------------------------------------------------------------------------
++
++export const ZOO_RUNTIME_INSPECTION_POLICY = {
++  toolName: "inspect_zoo_runtime_state",
++  unitCost: 1,
++  applicabilityTopics: [
++    "Zoo or VS Code persistence",
++    "task lifecycle",
++    "global or workspace storage",
++    "mode loading",
++    "command discovery",
++    "MCP settings",
++    "extension activation",
++    "recovery",
++    "replay",
++    "migration",
++    "cleanup",
++    "state reconciliation",
++  ] as const,
++  metadataOnly:
++    "The helper returns metadata and classifications only, with reliability labels current, stale, ambiguous, or unavailable; it never reads or returns content from conversation histories, UI message logs, transcripts, message bodies, prompts, responses, tool arguments, terminal output, environment values, credentials, tokens, endpoint values, secret storage, databases, caches, VS Code History, or unrelated workspace storage.",
++  fallback:
++    "When the helper is unavailable, a very narrow prompt fallback may inspect metadata only (existence, size, modification time) under the same closed-world exclusions; prefer reporting unavailable over broad reads.",
++  unavailableSemantics:
++    "Unavailable runtime state never blocks PASS for unrelated changes; for applicable persistence-boundary changes it is a coverage gap only when no other evidence covers that boundary.",
++} as const;
++
++// ---------------------------------------------------------------------------
+ // Verdict decision (exact five verdicts, strict pass semantics)
+ // ---------------------------------------------------------------------------
+ 
+@@ -513,9 +1177,203 @@
+   }).join("\n");
+ }
+ 
+-/** Renders the budget line for a plan. */
++/** Renders the budget line for a plan, including the partition so the
++ * rendered workflow can never drift from the enforced reservations. */
+ export function renderZooEvidenceBudget(plan: ZooEvidencePlan): string {
+   return `Planned evidence units: ${
+     zooEvidencePlanUnits(plan)
+-  } of at most ${MAX_ZOO_REVIEW_EVIDENCE_UNITS} (one unit = one executed program, API request, or pipeline stage that executes a program).`;
++  } (executed ceiling ${
++    zooPlanExecutedUnits(plan)
++  }) of at most ${MAX_ZOO_REVIEW_EVIDENCE_UNITS}, reserved: ${ZOO_EVIDENCE_BUDGET_PARTITION.snapshot} snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), ${ZOO_EVIDENCE_BUDGET_PARTITION.ciSynthesis} CI synthesis, ${ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection} runtime introspection, ${ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation} targeted validation (one unit = one executed program, API request, or pipeline stage that executes a program).`;
++}
++
++// ---------------------------------------------------------------------------
++// Triggered prompt-change checklist and evidence rules (narrowly shared by the
++// lightweight and parallel review workflows)
++// ---------------------------------------------------------------------------
++
++/** A diff triggers the prompt-change checklist when it alters executable
++ * model instructions (prompt text, persona rules, delegation contracts,
++ * validation gates) or makes or revises a claim about reliability, safety,
++ * tool use, cost, or latency. */
++export const ZOO_PROMPT_CHANGE_TRIGGER =
++  "changes executable model instructions (prompt text, agent persona rules, delegation contracts, validation gates) or makes or revises a claim about reliability, safety, tool use, cost, or latency";
++
++/** The compact checklist applied to every triggered item. */
++export const ZOO_PROMPT_CHANGE_CHECKLIST_FIELDS = [
++  "Claim",
++  "Path",
++  "Evidence",
++  "Gate",
++  "Cost",
++] as const;
++
++/** Stages a triggered item traces when applicable, in execution order. */
++export const ZOO_PROMPT_CHANGE_TRACE_STAGES = [
++  "construction/delivery",
++  "model output",
++  "validation",
++  "normalization",
++  "fallback",
++  "final result",
++  "mistake/accounting",
++] as const;
++
++/** Evidence levels for triggered items, weakest to strongest. */
++export const ZOO_PROMPT_CHANGE_EVIDENCE_LEVELS = [
++  "construction test",
++  "deterministic runtime contract",
++  "recorded model behavior",
++  "comparative model evaluation",
++] as const;
++
++export type ZooPromptChangeEvidenceLevel =
++  (typeof ZOO_PROMPT_CHANGE_EVIDENCE_LEVELS)[number];
++
++/** Evidence rules both workflows state verbatim for triggered items. */
++export const ZOO_PROMPT_CHANGE_EVIDENCE_RULES = {
++  exemption:
++    "Verified spelling, format, or example corrections with unchanged meaning need only a semantic-equivalence check plus the construction checks (type check and tests); no model evaluation is demanded for them.",
++  constructionLimits:
++    "Construction tests do not prove compliance, and runtime fixtures do not prove prevention rates.",
++  lowRiskWording:
++    "Low-risk wording with unchanged safeguards need not block approval for an absent model evaluation.",
++  measuredClaims:
++    "A claimed measured improvement requires relevant comparative evidence or a narrower claim.",
++  narrowingLimit: "Narrowing a claim does not resolve material safety risk.",
++  reuse:
++    "Reuse relevant version-matched evidence instead of demanding a fresh evaluation.",
++  unknownEffects:
++    "Unknown effects are not zero: record them as unmeasured, never as no impact.",
++  costClaimMetrics:
++    "Cost or latency claims use total task metrics: extra input/output tokens, recovery, retries, failures, and tool calls; state cost per attempt and per successful task, model/prompt/runtime versions, repetitions, cache conditions, and sample limits when evidence exists.",
++  noInventedMeasurement:
++    "Never invent measurements, and never require live services for harmless wording.",
++} as const;
++
++export type ZooPromptChangeCategory =
++  | "meaning-preserving-correction"
++  | "wording-unchanged-safeguards"
++  | "executable-instruction"
++  | "reliability-or-safety-claim"
++  | "tool-use-claim"
++  | "cost-or-latency-claim";
++
++export interface ZooPromptChangeDispositionInput {
++  category: ZooPromptChangeCategory;
++  /** Verified by diff comparison: the correction preserves meaning. */
++  meaningUnchanged: boolean;
++  /** Safeguards, guardrails, and tool permissions are unchanged. */
++  safeguardsUnchanged: boolean;
++  /** The change or its message claims a measured improvement. */
++  claimsMeasuredImprovement: boolean;
++  /** Relevant version-matched comparative evidence exists. */
++  relevantComparativeEvidenceAvailable: boolean;
++  /** The change carries material safety risk. */
++  materialSafetyRisk: boolean;
++}
++
++export interface ZooPromptChangeDisposition {
++  /** False only for verified meaning-preserving corrections. */
++  checklistRequired: boolean;
++  /** True when semantic equivalence plus construction checks are the only gate. */
++  semanticEquivalenceOnly: boolean;
++  /** Approval may not proceed while no relevant evidence exists. */
++  absentModelEvalBlocksApproval: boolean;
++  /** The claim must narrow or produce comparative evidence. */
++  requiresComparativeEvidenceOrNarrowerClaim: boolean;
++  /** The Cost row must carry total task metrics. */
++  totalTaskCostMetricsRequired: boolean;
++  reasons: string[];
++}
++
++/** Decision table for one triggered prompt-change item. Meaning-preserving
++ * corrections reduce to semantic equivalence plus construction checks.
++ * Low-risk wording with unchanged safeguards never blocks on an absent model
++ * evaluation. Measured-improvement claims without comparative evidence must
++ * narrow or produce evidence. Material safety risk is never resolved by
++ * narrowing: approval waits until relevant evidence exists. */
++export function dispositionZooPromptChange(
++  input: ZooPromptChangeDispositionInput,
++): ZooPromptChangeDisposition {
++  if (
++    input.category === "meaning-preserving-correction" &&
++    input.meaningUnchanged
++  ) {
++    return {
++      checklistRequired: false,
++      semanticEquivalenceOnly: true,
++      absentModelEvalBlocksApproval: false,
++      requiresComparativeEvidenceOrNarrowerClaim: false,
++      totalTaskCostMetricsRequired: false,
++      reasons: [
++        "verified meaning-preserving correction: semantic-equivalence and construction checks only",
++      ],
++    };
++  }
++  const reasons: string[] = [];
++  if (
++    input.category === "meaning-preserving-correction" &&
++    !input.meaningUnchanged
++  ) {
++    reasons.push(
++      "the correction is not meaning-preserving, so the exemption no longer applies",
++    );
++  }
++  const lowRiskWording = input.category === "wording-unchanged-safeguards" &&
++    input.safeguardsUnchanged;
++  const measuredWithoutEvidence = input.claimsMeasuredImprovement &&
++    !input.relevantComparativeEvidenceAvailable;
++  if (measuredWithoutEvidence) {
++    reasons.push(
++      "claimed measured improvement lacks relevant comparative evidence: narrow the claim or supply a version-matched comparison",
++    );
++  }
++  if (lowRiskWording && !measuredWithoutEvidence) {
++    reasons.push(
++      "low-risk wording with unchanged safeguards: approval is not blocked by an absent model evaluation",
++    );
++  }
++  if (input.materialSafetyRisk) {
++    reasons.push(
++      "narrowing does not resolve material safety risk: approval waits for relevant evidence",
++    );
++  }
++  if (
++    !input.materialSafetyRisk && !input.claimsMeasuredImprovement &&
++    !input.relevantComparativeEvidenceAvailable
++  ) {
++    reasons.push(
++      "unknown effects are not zero: record the evidence level and mark the cost unmeasured",
++    );
++  }
++  if (input.category === "cost-or-latency-claim") {
++    reasons.push("the Cost row carries total task metrics");
++  }
++  return {
++    checklistRequired: true,
++    semanticEquivalenceOnly: false,
++    absentModelEvalBlocksApproval: input.materialSafetyRisk &&
++      !input.relevantComparativeEvidenceAvailable,
++    requiresComparativeEvidenceOrNarrowerClaim: measuredWithoutEvidence,
++    totalTaskCostMetricsRequired: input.category === "cost-or-latency-claim",
++    reasons,
++  };
++}
++
++/** Renders the checklist fields, trace stages, and evidence-level vocabulary
++ * as compact sentences. */
++export function renderZooPromptChangeChecklistFields(): string {
++  return `Record every triggered item as ${
++    ZOO_PROMPT_CHANGE_CHECKLIST_FIELDS.join(" / ")
++  }, and trace the applicable stages: ${
++    ZOO_PROMPT_CHANGE_TRACE_STAGES.join(" → ")
++  }. Evidence levels, weakest to strongest: ${
++    ZOO_PROMPT_CHANGE_EVIDENCE_LEVELS.join(" → ")
++  }.`;
++}
++
++/** Renders the shared evidence rules as consecutive sentences. */
++export function renderZooPromptChangeEvidenceRules(): string {
++  return Object.values(ZOO_PROMPT_CHANGE_EVIDENCE_RULES).join(" ");
+ }

@@ -1,0 +1,902 @@
+{
+  "generator": "provenance/review-workflows/capture_manifest.ts",
+  "captureTimeUtc": "2026-10-25T16:29:27.105Z",
+  "durabilityNote": "This directory is a working-tree artifact. Git protects it only after a commit is made. At capture time these files are untracked; untracked files are not covered by Git history or by any remote.",
+  "git": {
+    "branch": "dev",
+    "head": "709621aad97f6bb9bd6f5272f8e7610cf4c7fa26",
+    "untrackedPaths": [
+      "mcp-xai/prompts/",
+      "provenance/"
+    ]
+  },
+  "imageVerification": {
+    "method": "Forensic extractions under /tmp/prompt2pwn-forensics were re-extracted from the pinned images via docker save + manifest.json layer walk and compared byte-for-byte; both matched at capture time.",
+    "images": [
+      {
+        "requestedId": "sha256:ac800c5e893fbd8f45eb443f38706353f9188a15b43b03729f6bc5c6362d56f8",
+        "observed": {
+          "id": "sha256:ac800c5e893fbd8f45eb443f38706353f9188a15b43b03729f6bc5c6362d56f8",
+          "created": "2026-09-22T02:07:38.51858294Z",
+          "tags": [
+            "edelauna/mcp-xai:latest"
+          ]
+        },
+        "observedAppBuildLayers": [
+          "CMD [\"deno\" \"run\" \"--allow-net\" \"--allow-env\" \"server.ts\"]\t2026-09-22T02:07:38Z",
+          "RUN /bin/sh -c apk add --no-cache curl && deno cache server.ts # buildkit\t2026-09-22T02:07:38Z",
+          "COPY prompts ./prompts # buildkit\t2026-09-22T02:07:35Z",
+          "COPY server.ts ctf.ts parallel_code_review_tool.ts post_pending_review_mutation.ts post_review_comments_prepare_tool.ts post_review_comments_payload_store.ts post_review_comments_tool.ts zoo_code_review_tool.ts ./ # buildkit\t2026-09-22T02:07:35Z",
+          "COPY deno.json deno.lock ./ # buildkit\t2026-09-22T01:41:41Z"
+        ]
+      },
+      {
+        "requestedId": "sha256:da2878d7c83099a199f58366dedbc9dea3420f00b825fee6ac5f7bfed7667319",
+        "observed": {
+          "id": "sha256:da2878d7c83099a199f58366dedbc9dea3420f00b825fee6ac5f7bfed7667319",
+          "created": "2026-09-06T19:58:36.733806756Z",
+          "tags": [
+            "edelauna/mcp-xai:rollback-20260922"
+          ]
+        },
+        "observedAppBuildLayers": [
+          "CMD [\"deno\" \"run\" \"--allow-net\" \"--allow-env\" \"server.ts\"]\t2026-09-06T19:58:36Z",
+          "RUN /bin/sh -c apk add --no-cache curl && deno cache server.ts # buildkit\t2026-09-06T19:58:36Z",
+          "COPY prompts ./prompts # buildkit\t2026-09-06T19:58:34Z",
+          "COPY server.ts ctf.ts parallel_code_review_tool.ts zoo_code_review_tool.ts ./ # buildkit\t2026-09-06T19:58:34Z",
+          "COPY deno.json deno.lock ./ # buildkit\t2026-09-06T19:58:33Z"
+        ]
+      },
+      {
+        "requestedId": "sha256:698e7166e7353b5de148bb6d2843b5d5c06d14a5e46d46bb9048d9fac0bd36b2",
+        "observed": {
+          "id": "sha256:698e7166e7353b5de148bb6d2843b5d5c06d14a5e46d46bb9048d9fac0bd36b2",
+          "created": "2026-09-05T15:02:37.222642227Z",
+          "tags": [
+            "edelauna/mcp-xai:rollback-20260906"
+          ]
+        },
+        "observedAppBuildLayers": [
+          "CMD [\"deno\" \"run\" \"--allow-net\" \"--allow-env\" \"server.ts\"]\t2026-09-05T15:02:37Z",
+          "RUN /bin/sh -c apk add --no-cache curl && deno cache server.ts # buildkit\t2026-09-05T15:02:37Z",
+          "COPY prompts ./prompts # buildkit\t2026-09-05T15:02:33Z",
+          "COPY server.ts ctf.ts parallel_code_review_tool.ts zoo_code_review_tool.ts ./ # buildkit\t2026-09-05T15:02:33Z",
+          "COPY deno.json deno.lock ./ # buildkit\t2026-09-05T15:02:33Z"
+        ]
+      },
+      {
+        "requestedId": "sha256:9a06b953f0d98b0aab500c4876e6eb7b9acc66dd88a2d6f2b754e12b7013c12e",
+        "observed": {
+          "id": "sha256:9a06b953f0d98b0aab500c4876e6eb7b9acc66dd88a2d6f2b754e12b7013c12e",
+          "created": "2026-09-03T23:28:46.247974298Z",
+          "tags": [
+            "edelauna/mcp-xai:rollback-20260905"
+          ]
+        },
+        "observedAppBuildLayers": [
+          "CMD [\"deno\" \"run\" \"--allow-net\" \"--allow-env\" \"server.ts\"]\t2026-09-03T23:28:46Z",
+          "RUN /bin/sh -c apk add --no-cache curl && deno cache server.ts # buildkit\t2026-09-03T23:28:46Z",
+          "COPY prompts ./prompts # buildkit\t2026-09-03T23:28:42Z",
+          "COPY deno.json deno.lock server.ts ctf.ts ./ # buildkit\t2026-08-28T21:10:09Z"
+        ]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "path": "current_local/evals/review-workflow-eval/README.md",
+      "origin": "workspace:evals/review-workflow-eval/README.md",
+      "originStatus": "captured",
+      "bytes": 3612,
+      "sha256": "038d7859b2872de0c9624d2c42fb0546bdfb1fefe14c665934bce7052046ee45"
+    },
+    {
+      "path": "current_local/evals/review-workflow-eval/capture_variants.ts",
+      "origin": "workspace:evals/review-workflow-eval/capture_variants.ts",
+      "originStatus": "captured",
+      "bytes": 940,
+      "sha256": "343ee34107e3d9a6839d1144230f7ce4f98b04ff8a98725ecb546563aff168c3"
+    },
+    {
+      "path": "current_local/evals/review-workflow-eval/fixtures.ts",
+      "origin": "workspace:evals/review-workflow-eval/fixtures.ts",
+      "originStatus": "captured",
+      "bytes": 9618,
+      "sha256": "1f76f7a227465cb66e6640b1a5f6efbe76e3657d38902b33f3ee0cd9888b6214"
+    },
+    {
+      "path": "current_local/evals/review-workflow-eval/harness.ts",
+      "origin": "workspace:evals/review-workflow-eval/harness.ts",
+      "originStatus": "captured",
+      "bytes": 10663,
+      "sha256": "446263cf588269e1505f855e00efd3ea55210eea63a707ff326c542e51075c56"
+    },
+    {
+      "path": "current_local/evals/review-workflow-eval/references.json",
+      "origin": "workspace:evals/review-workflow-eval/references.json",
+      "originStatus": "captured",
+      "bytes": 5884,
+      "sha256": "d84f5a1b6241f8c1e53ca42eb1e7dd5dea4d6d89c021a566feb8bea9a66f9f0c"
+    },
+    {
+      "path": "current_local/mcp-xai/Dockerfile",
+      "origin": "workspace:mcp-xai/Dockerfile",
+      "originStatus": "captured",
+      "bytes": 1110,
+      "sha256": "e38eabc83b90e73e2aa8592b1b6d309b19c0b3c82a399a93c50e1ae896528915"
+    },
+    {
+      "path": "current_local/mcp-xai/README.md",
+      "origin": "workspace:mcp-xai/README.md",
+      "originStatus": "captured",
+      "bytes": 28213,
+      "sha256": "71440f1fa03ede4a600213e1ef5f46042b49f10d006bcf7444d11eb902dd5767"
+    },
+    {
+      "path": "current_local/mcp-xai/command_args.ts",
+      "origin": "workspace:mcp-xai/command_args.ts",
+      "originStatus": "captured",
+      "bytes": 7202,
+      "sha256": "f84e87c7cee2b6374e80ea369b04944752d412b3fc7901cdedefdaf2b22b8996"
+    },
+    {
+      "path": "current_local/mcp-xai/commands/parallel-code-review.md",
+      "origin": "workspace:mcp-xai/commands/parallel-code-review.md",
+      "originStatus": "captured",
+      "bytes": 1698,
+      "sha256": "2161b41a85aa02985f54b3f488343c3cb1bb7246e64150a8eb3fc426548fee6a"
+    },
+    {
+      "path": "current_local/mcp-xai/commands/post-review-comments.md",
+      "origin": "workspace:mcp-xai/commands/post-review-comments.md",
+      "originStatus": "captured",
+      "bytes": 1490,
+      "sha256": "ca4fc8812e4626e47f8a990f1b92f04dd97faad30f48abbc60119efff9a2ff8f"
+    },
+    {
+      "path": "current_local/mcp-xai/commands/zoo-code-review.md",
+      "origin": "workspace:mcp-xai/commands/zoo-code-review.md",
+      "originStatus": "captured",
+      "bytes": 1876,
+      "sha256": "68c29ddfb61a85e685cc326c3951d9ad85c6846ffb0a1bf321c1b0c6c76d2532"
+    },
+    {
+      "path": "current_local/mcp-xai/deno.json",
+      "origin": "workspace:mcp-xai/deno.json",
+      "originStatus": "captured",
+      "bytes": 1306,
+      "sha256": "aa943c5a07ef77db1bab80b397918faa41e4fdc446b4c8a124f9215ccfbd1d99"
+    },
+    {
+      "path": "current_local/mcp-xai/deno.lock",
+      "origin": "workspace:mcp-xai/deno.lock",
+      "originStatus": "captured",
+      "bytes": 24570,
+      "sha256": "8063ee558d9c6d78cc4a87f3f58c94c4424b1aaf4b1eeb80aea376306195b748"
+    },
+    {
+      "path": "current_local/mcp-xai/docker_image_smoke_test.ts",
+      "origin": "workspace:mcp-xai/docker_image_smoke_test.ts",
+      "originStatus": "captured",
+      "bytes": 8841,
+      "sha256": "0d73a6f889dab2bb77cff55ad8eb6ed224ad54db0d29328fc3c36e49540419cf"
+    },
+    {
+      "path": "current_local/mcp-xai/dockerfile_packaging_test.ts",
+      "origin": "workspace:mcp-xai/dockerfile_packaging_test.ts",
+      "originStatus": "captured",
+      "bytes": 3598,
+      "sha256": "d7924f3ea7edb02fc809adc98d10c722255b432730951cd5a20b9e8a855fcda9"
+    },
+    {
+      "path": "current_local/mcp-xai/install_review_mode.ts",
+      "origin": "workspace:mcp-xai/install_review_mode.ts",
+      "originStatus": "captured",
+      "bytes": 17758,
+      "sha256": "000747b71e7ac665dbb5a75eb93ef904d3a16d1a7449a208e627cf292912ca12"
+    },
+    {
+      "path": "current_local/mcp-xai/install_review_mode_test.ts",
+      "origin": "workspace:mcp-xai/install_review_mode_test.ts",
+      "originStatus": "captured",
+      "bytes": 18628,
+      "sha256": "17868490f235bdd06aba86bc9f443c0abf95876cde1bba4fc7c7c257592420db"
+    },
+    {
+      "path": "current_local/mcp-xai/mcp_project_config_test.ts",
+      "origin": "workspace:mcp-xai/mcp_project_config_test.ts",
+      "originStatus": "captured",
+      "bytes": 3070,
+      "sha256": "d75f134aed4e688250c2f3f983c40a2b1a2b1a7a2c524de9540627f75d93171c"
+    },
+    {
+      "path": "current_local/mcp-xai/modes/review.yaml",
+      "origin": "workspace:mcp-xai/modes/review.yaml",
+      "originStatus": "captured",
+      "bytes": 4462,
+      "sha256": "d0b3f26bc79cf68da01a90ea253a02e5e62e810c118f3125cf8d5a66b7b89d52"
+    },
+    {
+      "path": "current_local/mcp-xai/parallel_code_review_command_test.ts",
+      "origin": "workspace:mcp-xai/parallel_code_review_command_test.ts",
+      "originStatus": "captured",
+      "bytes": 8095,
+      "sha256": "9dc4dedd881c5b16fd1f481d7c393c6dcd4aa432542010bbd14e4b0f72a10b4d"
+    },
+    {
+      "path": "current_local/mcp-xai/parallel_code_review_tool.ts",
+      "origin": "workspace:mcp-xai/parallel_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2761,
+      "sha256": "0c1065d52814a5995e51500940971cf9c1ef35aade1555b2c63ddf3053150705"
+    },
+    {
+      "path": "current_local/mcp-xai/parallel_code_review_tool_test.ts",
+      "origin": "workspace:mcp-xai/parallel_code_review_tool_test.ts",
+      "originStatus": "captured",
+      "bytes": 7115,
+      "sha256": "655d155b25eca6a437f87647728d2db30d08acca67d0bcfd725a79c6fe2f10ba"
+    },
+    {
+      "path": "current_local/mcp-xai/post_pending_review_mutation.ts",
+      "origin": "workspace:mcp-xai/post_pending_review_mutation.ts",
+      "originStatus": "captured",
+      "bytes": 23746,
+      "sha256": "48319eb5ed94ba3e5fbd8c6c544afc63385a044300d52d0591990007b8bf03e2"
+    },
+    {
+      "path": "current_local/mcp-xai/post_pending_review_mutation_test.ts",
+      "origin": "workspace:mcp-xai/post_pending_review_mutation_test.ts",
+      "originStatus": "captured",
+      "bytes": 32112,
+      "sha256": "2cc1c68733cabcc5299a60c5f3f181672e9c98e3ce645df1d9c2872ef820bd9b"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_command_test.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_command_test.ts",
+      "originStatus": "captured",
+      "bytes": 7151,
+      "sha256": "fd578179f5f37303714e0983cf30eeab270eb55d47aa055493eac0d2f4cc0468"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_payload_store.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_payload_store.ts",
+      "originStatus": "captured",
+      "bytes": 4629,
+      "sha256": "f87fdf4d8b4ba232321cedd73be7f587cad96af87304e76a6c1f719ac7988b79"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_prepare_tool.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_prepare_tool.ts",
+      "originStatus": "captured",
+      "bytes": 5340,
+      "sha256": "1b7b9d73c998ce3f577cb3676d62b8461114da973fb3b46cfdbd5d72bf6b94fc"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_prepare_tool_test.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_prepare_tool_test.ts",
+      "originStatus": "captured",
+      "bytes": 14676,
+      "sha256": "9e64c10f8714155d45e90705082d06cec9f551d0db20247dd7eb1c38f033b65c"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_tool.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2311,
+      "sha256": "297764e2c6f08d9b5a763c0ffcd086dc3e01ecf31d92ff01157814ac6bf37156"
+    },
+    {
+      "path": "current_local/mcp-xai/post_review_comments_tool_test.ts",
+      "origin": "workspace:mcp-xai/post_review_comments_tool_test.ts",
+      "originStatus": "captured",
+      "bytes": 7409,
+      "sha256": "60f265d0308ffe41ec8a58333f8737314e97783bcb35e02a3b736da6a52806e8"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/parallel_code_review.ts",
+      "origin": "workspace:mcp-xai/prompts/parallel_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 120068,
+      "sha256": "55609e3b2a8bc4654228eef6c1fb3b3cddf1e000064dd6a4e33241b3ecff15bb"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/parallel_code_review_test.ts",
+      "origin": "workspace:mcp-xai/prompts/parallel_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 29049,
+      "sha256": "92f9638eda6d3e73989a58858bc2c52358fda109af506f531766c8a3b5e8a7ee"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/parallel_code_review_zoo_test.ts",
+      "origin": "workspace:mcp-xai/prompts/parallel_code_review_zoo_test.ts",
+      "originStatus": "captured",
+      "bytes": 19706,
+      "sha256": "48b3e83ea08e19afb24b2b31503ea87f3a7ebd0c175aaeb8ced7e4f82bb35daa"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/post_review_comments.ts",
+      "origin": "workspace:mcp-xai/prompts/post_review_comments.ts",
+      "originStatus": "captured",
+      "bytes": 18397,
+      "sha256": "aa0908c39194cb2932a8b50249d895eb5871249d5d16def85c845e9518109c3c"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/post_review_comments_test.ts",
+      "origin": "workspace:mcp-xai/prompts/post_review_comments_test.ts",
+      "originStatus": "captured",
+      "bytes": 17608,
+      "sha256": "d3bbe41f8cb4a993685b2f96f13fee424eb496a1c72b7344aadeddae9d8e2924"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/zoo_code_review.ts",
+      "origin": "workspace:mcp-xai/prompts/zoo_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 28116,
+      "sha256": "0967d74e9d0854aa176b4d448cfdb07ae2c87aa7b5e0ef93a91722ed8db3c1de"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/zoo_code_review_test.ts",
+      "origin": "workspace:mcp-xai/prompts/zoo_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 37802,
+      "sha256": "36b79a321d911a2b575d89342f05f8a824678c0ceaefb0fd3700c0b6cd2b5ada"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/zoo_review_live_gh_integration_test.ts",
+      "origin": "workspace:mcp-xai/prompts/zoo_review_live_gh_integration_test.ts",
+      "originStatus": "captured",
+      "bytes": 9282,
+      "sha256": "c12f278b053230046a704c505e4eb60d87d55ea6b3da27ad57a73db6c21f71df"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/zoo_review_policy.ts",
+      "origin": "workspace:mcp-xai/prompts/zoo_review_policy.ts",
+      "originStatus": "captured",
+      "bytes": 54163,
+      "sha256": "4e3ef574f1bba1f00dad9c35b35722f3bd7eeb6a31b4c6f9bf5b37f507043882"
+    },
+    {
+      "path": "current_local/mcp-xai/prompts/zoo_review_policy_test.ts",
+      "origin": "workspace:mcp-xai/prompts/zoo_review_policy_test.ts",
+      "originStatus": "captured",
+      "bytes": 46732,
+      "sha256": "178f360a26a310527d3196924cec8859dc3fb219b33c9f0a152583c5872d2cf4"
+    },
+    {
+      "path": "current_local/mcp-xai/review_mode_schema.ts",
+      "origin": "workspace:mcp-xai/review_mode_schema.ts",
+      "originStatus": "captured",
+      "bytes": 7401,
+      "sha256": "710a2cfe17720ee5bfc889d62544d86d9252677783d02ee04889ac5b007b4628"
+    },
+    {
+      "path": "current_local/mcp-xai/review_mode_test.ts",
+      "origin": "workspace:mcp-xai/review_mode_test.ts",
+      "originStatus": "captured",
+      "bytes": 9661,
+      "sha256": "0754ed5e61c5565ecea2d474e8a2e9687aaa3536cdabbb69f331af7c973df82a"
+    },
+    {
+      "path": "current_local/mcp-xai/server.ts",
+      "origin": "workspace:mcp-xai/server.ts",
+      "originStatus": "captured",
+      "bytes": 23979,
+      "sha256": "b465b8d34a855cd790ad8b914b236ddb1d212bc8ba55ac2a059342bdae56cc2b"
+    },
+    {
+      "path": "current_local/mcp-xai/server_integration_test.ts",
+      "origin": "workspace:mcp-xai/server_integration_test.ts",
+      "originStatus": "captured",
+      "bytes": 11056,
+      "sha256": "6da215fb3f29bcfad84a49e0cfc74330d6609971fa5571733138235da158dfcb"
+    },
+    {
+      "path": "current_local/mcp-xai/test.ts",
+      "origin": "workspace:mcp-xai/test.ts",
+      "originStatus": "captured",
+      "bytes": 6512,
+      "sha256": "f6b8941c91a41cc5b6272f6088374572b93c570d61efd15a5e65ac96f70b4f4a"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_code_review_command_test.ts",
+      "origin": "workspace:mcp-xai/zoo_code_review_command_test.ts",
+      "originStatus": "captured",
+      "bytes": 8686,
+      "sha256": "b62497ddc508ae1269aee8e19822db1708621e0df112c0125df952642e502c5f"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_code_review_tool.ts",
+      "origin": "workspace:mcp-xai/zoo_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2793,
+      "sha256": "45ba3f3b8e7a0d77ebefa00c87ed56c524b2eaebfefbafb9a26da51f30f3769b"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_code_review_tool_test.ts",
+      "origin": "workspace:mcp-xai/zoo_code_review_tool_test.ts",
+      "originStatus": "captured",
+      "bytes": 7703,
+      "sha256": "a23883b1e087d887529563a319e7ffb64322eecf2c09c7efa111b82396e772fe"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_runtime_inspection.ts",
+      "origin": "workspace:mcp-xai/zoo_runtime_inspection.ts",
+      "originStatus": "captured",
+      "bytes": 22566,
+      "sha256": "f5be726f18e6ed6b7b5169285c4fb47ecd8dcfdb7eee8d54f313e95fd019a011"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_runtime_inspection_test.ts",
+      "origin": "workspace:mcp-xai/zoo_runtime_inspection_test.ts",
+      "originStatus": "captured",
+      "bytes": 25982,
+      "sha256": "945cb0db589eaba9c607927ed1ac854b319a3cccde25695482ff6fe75d708407"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_runtime_inspection_tool.ts",
+      "origin": "workspace:mcp-xai/zoo_runtime_inspection_tool.ts",
+      "originStatus": "captured",
+      "bytes": 3055,
+      "sha256": "ec2553a5ba572298cb5bdbc48e20d59f6a38ad2de4d4a5fc90b6a1ca7558f217"
+    },
+    {
+      "path": "current_local/mcp-xai/zoo_runtime_inspection_tool_test.ts",
+      "origin": "workspace:mcp-xai/zoo_runtime_inspection_tool_test.ts",
+      "originStatus": "captured",
+      "bytes": 3585,
+      "sha256": "f341ab51de7a3e0e799556ce7839c0c1a2809b121dc754aef7179bd757149694"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/deno.json",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:deno.json",
+      "originStatus": "captured",
+      "bytes": 1239,
+      "sha256": "e51cc6597dde2be5a00a70774601c9cc95253d86515a235e944107907b0126fe"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/deno.lock",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:deno.lock",
+      "originStatus": "captured",
+      "bytes": 24381,
+      "sha256": "87218fb7af308534186de074f73a1e0acf55e71da09d16ffcfd2fe53303ee66b"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/parallel_code_review_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:parallel_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2761,
+      "sha256": "0c1065d52814a5995e51500940971cf9c1ef35aade1555b2c63ddf3053150705"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/post_pending_review_mutation.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:post_pending_review_mutation.ts",
+      "originStatus": "captured",
+      "bytes": 23746,
+      "sha256": "48319eb5ed94ba3e5fbd8c6c544afc63385a044300d52d0591990007b8bf03e2"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/post_review_comments_payload_store.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:post_review_comments_payload_store.ts",
+      "originStatus": "captured",
+      "bytes": 4629,
+      "sha256": "f87fdf4d8b4ba232321cedd73be7f587cad96af87304e76a6c1f719ac7988b79"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/post_review_comments_prepare_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:post_review_comments_prepare_tool.ts",
+      "originStatus": "captured",
+      "bytes": 5340,
+      "sha256": "1b7b9d73c998ce3f577cb3676d62b8461114da973fb3b46cfdbd5d72bf6b94fc"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/post_review_comments_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:post_review_comments_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2311,
+      "sha256": "297764e2c6f08d9b5a763c0ffcd086dc3e01ecf31d92ff01157814ac6bf37156"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/parallel_code_review.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/parallel_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 107594,
+      "sha256": "affe8b7dcca6f10371a46767cb9a46d221087174c753a2fbe45f3bc4d012162e"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/parallel_code_review_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/parallel_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 10232,
+      "sha256": "1b3fb6cb82b00dd9e6cf8d5e74e5eb9b933aa75e81927b2eed52531b90dd4f43"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/parallel_code_review_zoo_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/parallel_code_review_zoo_test.ts",
+      "originStatus": "captured",
+      "bytes": 11802,
+      "sha256": "76059c25b49748594563cf1845dcefc5baab5cec56091f998bb1f69e2bb8b176"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/post_review_comments.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/post_review_comments.ts",
+      "originStatus": "captured",
+      "bytes": 18397,
+      "sha256": "aa0908c39194cb2932a8b50249d895eb5871249d5d16def85c845e9518109c3c"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/post_review_comments_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/post_review_comments_test.ts",
+      "originStatus": "captured",
+      "bytes": 17608,
+      "sha256": "d3bbe41f8cb4a993685b2f96f13fee424eb496a1c72b7344aadeddae9d8e2924"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/zoo_code_review.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/zoo_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 21659,
+      "sha256": "9b06a2a96b80f59c71ce81947f8d96f38bf7c8928515d0e15b72045408ffdea4"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/zoo_code_review_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/zoo_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 23046,
+      "sha256": "fb28afa8e3ad08f025e019735dc73caff2ab58303cf9da2bee0b68cd6def2210"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/zoo_review_live_gh_integration_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/zoo_review_live_gh_integration_test.ts",
+      "originStatus": "captured",
+      "bytes": 9282,
+      "sha256": "c12f278b053230046a704c505e4eb60d87d55ea6b3da27ad57a73db6c21f71df"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/zoo_review_policy.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/zoo_review_policy.ts",
+      "originStatus": "captured",
+      "bytes": 20322,
+      "sha256": "49f4d5e9eb85aa4e55e393a8e7d3c64a94df06386f21b45bdf2e07e707d5a78f"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/prompts/zoo_review_policy_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:prompts/zoo_review_policy_test.ts",
+      "originStatus": "captured",
+      "bytes": 16089,
+      "sha256": "70eacd77c0ebac9724b1d0c7e7aeae46395206e420ca709e5d9eb2560391ebd9"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/server.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:server.ts",
+      "originStatus": "captured",
+      "bytes": 23847,
+      "sha256": "650da6c18c960ecb693ec866bbe35de94b1897227fb8b6807bc838a368863fd9"
+    },
+    {
+      "path": "image_ac800c5e893f_2026-09-22/zoo_code_review_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:latest:zoo_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2602,
+      "sha256": "1de5a5f2856ffe82252882e2d8e643b9080bf92005858aae07b9d1937c9ebd0a"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/deno.json",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:deno.json",
+      "originStatus": "captured",
+      "bytes": 1071,
+      "sha256": "29e6393731a185790b597e689acc920cf6fd8e2951c9392891a1ca771c0f10fb"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/deno.lock",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:deno.lock",
+      "originStatus": "captured",
+      "bytes": 24381,
+      "sha256": "87218fb7af308534186de074f73a1e0acf55e71da09d16ffcfd2fe53303ee66b"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/parallel_code_review_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:parallel_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2761,
+      "sha256": "0c1065d52814a5995e51500940971cf9c1ef35aade1555b2c63ddf3053150705"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/parallel_code_review.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/parallel_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 107594,
+      "sha256": "affe8b7dcca6f10371a46767cb9a46d221087174c753a2fbe45f3bc4d012162e"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/parallel_code_review_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/parallel_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 10232,
+      "sha256": "1b3fb6cb82b00dd9e6cf8d5e74e5eb9b933aa75e81927b2eed52531b90dd4f43"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/parallel_code_review_zoo_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/parallel_code_review_zoo_test.ts",
+      "originStatus": "captured",
+      "bytes": 11802,
+      "sha256": "76059c25b49748594563cf1845dcefc5baab5cec56091f998bb1f69e2bb8b176"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/post_review_comments.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/post_review_comments.ts",
+      "originStatus": "captured",
+      "bytes": 4682,
+      "sha256": "e59f361c573eff374d28703f5d6515212223a7c617416149b47514ae586f1ebe"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/zoo_code_review.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/zoo_code_review.ts",
+      "originStatus": "captured",
+      "bytes": 30593,
+      "sha256": "4f32c39914e9f6ad83a29656598267fd925ce2559cbc8ae7d04d1c9f6a22fe31"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/zoo_code_review_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/zoo_code_review_test.ts",
+      "originStatus": "captured",
+      "bytes": 36872,
+      "sha256": "a378732a7ea06ae3b95b50e852f4a79c6a17354dffd1047767c5a6eae463cd0c"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/zoo_review_live_gh_integration_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/zoo_review_live_gh_integration_test.ts",
+      "originStatus": "captured",
+      "bytes": 9282,
+      "sha256": "c12f278b053230046a704c505e4eb60d87d55ea6b3da27ad57a73db6c21f71df"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/zoo_review_policy.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/zoo_review_policy.ts",
+      "originStatus": "captured",
+      "bytes": 49280,
+      "sha256": "df506e620019f39f504c9375e6cd4f6220e2995fe8e69ce65ed3bc15332da48b"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/prompts/zoo_review_policy_test.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:prompts/zoo_review_policy_test.ts",
+      "originStatus": "captured",
+      "bytes": 59936,
+      "sha256": "2942aa0597e913436b4580cf90e56420962916ef774d3d76db7827d439d9081b"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/server.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:server.ts",
+      "originStatus": "captured",
+      "bytes": 21039,
+      "sha256": "54505b542c4adf4416ea436a9a6be954dc902a9843cc36b8fa7ffb8abf828b53"
+    },
+    {
+      "path": "image_da2878d7c830_2026-09-06/zoo_code_review_tool.ts",
+      "origin": "image-extraction:edelauna/mcp-xai:rollback-20260922:zoo_code_review_tool.ts",
+      "originStatus": "captured",
+      "bytes": 2602,
+      "sha256": "1de5a5f2856ffe82252882e2d8e643b9080bf92005858aae07b9d1937c9ebd0a"
+    },
+    {
+      "path": "prior_forensics/diffs/deno.json.diff",
+      "origin": "forensics:diffs/deno.json.diff",
+      "originStatus": "captured",
+      "bytes": 1692,
+      "sha256": "5a7e88d34efe95889b065c59e8fc705b7f8c22c344ff8f8cad130b9aa4668802"
+    },
+    {
+      "path": "prior_forensics/diffs/deno.lock.diff",
+      "origin": "forensics:diffs/deno.lock.diff",
+      "originStatus": "captured",
+      "bytes": 954,
+      "sha256": "17ba7bd5efef879b138118c361f7a5b4a55211661e2cb647ef2a01668c7c6f9a"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_parallel_code_review.ts.diff",
+      "origin": "forensics:diffs/prompts_parallel_code_review.ts.diff",
+      "originStatus": "captured",
+      "bytes": 72525,
+      "sha256": "ef341bf7571ff4bf2a94462e84af9ca7208630d8037144f85d536b3936dd354e"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_parallel_code_review_test.ts.diff",
+      "origin": "forensics:diffs/prompts_parallel_code_review_test.ts.diff",
+      "originStatus": "captured",
+      "bytes": 20301,
+      "sha256": "916a51b007ba3206af5757a70e5a9b33d852794b8bec78b724e6bbbd0f42a474"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_parallel_code_review_zoo_test.ts.diff",
+      "origin": "forensics:diffs/prompts_parallel_code_review_zoo_test.ts.diff",
+      "originStatus": "captured",
+      "bytes": 9024,
+      "sha256": "0f1349d49171cca8202fa80a7d0578052814b7e3800fdc64722c142772df63d7"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_zoo_code_review.ts.diff",
+      "origin": "forensics:diffs/prompts_zoo_code_review.ts.diff",
+      "originStatus": "captured",
+      "bytes": 28954,
+      "sha256": "4600126ccab83d71821981d0e372d1113a5a677db9f4549cfea331130d3cbf0f"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_zoo_code_review_test.ts.diff",
+      "origin": "forensics:diffs/prompts_zoo_code_review_test.ts.diff",
+      "originStatus": "captured",
+      "bytes": 19060,
+      "sha256": "2200dbf6f44e2fbe085b0026a0c3dbf9a4419c09f25ea88d2823b98984f1184d"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_zoo_review_policy.ts.diff",
+      "origin": "forensics:diffs/prompts_zoo_review_policy.ts.diff",
+      "originStatus": "captured",
+      "bytes": 40967,
+      "sha256": "85992debf6974c34dd78ce2c0e811ef1f09d9bef9decb283145cfe84cab7ab0e"
+    },
+    {
+      "path": "prior_forensics/diffs/prompts_zoo_review_policy_test.ts.diff",
+      "origin": "forensics:diffs/prompts_zoo_review_policy_test.ts.diff",
+      "originStatus": "captured",
+      "bytes": 34805,
+      "sha256": "22dce05b6aebbdf0613fc2131418f195a6e302407e595dacb13e9ac2601d206a"
+    },
+    {
+      "path": "prior_forensics/diffs/server.ts.diff",
+      "origin": "forensics:diffs/server.ts.diff",
+      "originStatus": "captured",
+      "bytes": 805,
+      "sha256": "080b92fdb040e302e6ce4818f53d2d0c5f354f5447fcd199faac2ea5a8defdac"
+    },
+    {
+      "path": "prior_forensics/diffs/zoo_code_review_tool.ts.diff",
+      "origin": "forensics:diffs/zoo_code_review_tool.ts.diff",
+      "originStatus": "captured",
+      "bytes": 1370,
+      "sha256": "61aef5e431c6bbadf4e88634b5dbbbb66487aefa368be16da5ed655752ff7587"
+    },
+    {
+      "path": "prior_forensics/extract_0906_prompts.sh",
+      "origin": "forensics:extract_0906_prompts.sh",
+      "originStatus": "captured",
+      "bytes": 1061,
+      "sha256": "0cd5e478331b0e2e8265890a9f1338c6f331ab3fb0275c2e3812dc4da95fdac4"
+    },
+    {
+      "path": "prior_forensics/extract_rollback.sh",
+      "origin": "forensics:extract_rollback.sh",
+      "originStatus": "captured",
+      "bytes": 1097,
+      "sha256": "2d3388bfdd02752df22b0a1f7739575d5c3ada1e91476c18b6b364be33f5a6fa"
+    },
+    {
+      "path": "renders/prior/live_recheck.ts",
+      "origin": "forensics:live_recheck.ts",
+      "originStatus": "captured",
+      "bytes": 2424,
+      "sha256": "530245dc6c8ed471ef88e032b0b7a0974c1e6511b9144ff0de5579af3ef0fec1"
+    },
+    {
+      "path": "renders/prior/live_recheck_workflow.md",
+      "origin": "forensics:live_recheck_workflow.md",
+      "originStatus": "captured",
+      "bytes": 18381,
+      "sha256": "b69e5f23986f2b1d0aa9c0e6e95d5197ec153ce5ce51f1ffc853c0bee155c6d1"
+    },
+    {
+      "path": "renders/prior/render_image.ts",
+      "origin": "forensics:render_image.ts",
+      "originStatus": "captured",
+      "bytes": 768,
+      "sha256": "ffb8c30a5a616bbde59eed3ae9137e2edbba564dbbc4d7ebf7027feaa3e033dd"
+    },
+    {
+      "path": "renders/prior/render_local_now.ts",
+      "origin": "forensics:render_local_now.ts",
+      "originStatus": "captured",
+      "bytes": 757,
+      "sha256": "6e3f5503dbe78d91ff84564e1640f7f52be5e44b898a2cab7b9e1470f9c3f41c"
+    },
+    {
+      "path": "renders/prior/rendered_image_workflow.md",
+      "origin": "forensics:rendered_image_workflow.md",
+      "originStatus": "captured",
+      "bytes": 18381,
+      "sha256": "b69e5f23986f2b1d0aa9c0e6e95d5197ec153ce5ce51f1ffc853c0bee155c6d1"
+    },
+    {
+      "path": "renders/prior/rendered_local_now.md",
+      "origin": "forensics:rendered_local_now.md",
+      "originStatus": "captured",
+      "bytes": 28213,
+      "sha256": "bcbd486b2053284e5316974e29e19f84bba2571fa8e0b0848de9be6f12e96660"
+    }
+  ],
+  "rendersOfCurrentLocalSource": [
+    {
+      "variant": "zoo-light-branch-origin-main",
+      "file": "renders/local_before/zoo-light-branch-origin-main.md",
+      "sha256": "bcbd486b2053284e5316974e29e19f84bba2571fa8e0b0848de9be6f12e96660",
+      "bytes": 28213,
+      "error": null
+    },
+    {
+      "variant": "zoo-light-pr-6",
+      "file": "renders/local_before/zoo-light-pr-6.md",
+      "sha256": "8a300a3a679a2c7f71b999099c9b6b46de7b25c21879f4866208193f12f3209f",
+      "bytes": 31001,
+      "error": null
+    },
+    {
+      "variant": "parallel-deep-branch-origin-main",
+      "file": "renders/local_before/parallel-deep-branch-origin-main.md",
+      "sha256": "f5fe46fa563204341c8fa066d3fc43ca6403701aacf21c3d761054ce440dc4bf",
+      "bytes": 88826,
+      "error": null
+    },
+    {
+      "variant": "parallel-deep-pr-6",
+      "file": "renders/local_before/parallel-deep-pr-6.md",
+      "sha256": "98c95282875c1ab1065d17b837dcab521d08042993f6d0193a6c2dff6c308fcd",
+      "bytes": 94507,
+      "error": null
+    },
+    {
+      "variant": "parallel-legacy-prompt-origin-main",
+      "file": "renders/local_before/parallel-legacy-prompt-origin-main.md",
+      "sha256": "9377ead642492d3f31c9e3ed0b229d2bb9570ac6217456b938d2c7eefbd28acb",
+      "bytes": 93646,
+      "error": null
+    },
+    {
+      "variant": "post-review-comments-default",
+      "file": "renders/local_before/post-review-comments-default.md",
+      "sha256": "ed009e8cfadba9ae6c310bb14e884a6d3fea5214a5354d90a1c0f20c25499dbf",
+      "bytes": 12596,
+      "error": null
+    },
+    {
+      "variant": "post-review-comments-pr-6",
+      "file": "renders/local_before/post-review-comments-pr-6.md",
+      "sha256": "29c1321c60493adae6f063fc427e6a22915509ac00c5824b938627d61a49923c",
+      "bytes": 12520,
+      "error": null
+    }
+  ],
+  "renderBuilderArguments": {
+    "zoo-light-*": "buildZooCodeReviewWorkflow({ target }) from mcp-xai/prompts/zoo_code_review.ts",
+    "parallel-deep-*": "buildZooParallelCodeReviewWorkflow({ target }) from mcp-xai/prompts/parallel_code_review.ts",
+    "parallel-legacy-prompt-*": "buildParallelCodeReviewPrompt({ target }) from mcp-xai/prompts/parallel_code_review.ts",
+    "post-review-comments-*": "buildPostReviewCommentsWorkflow([{ target }]) from mcp-xai/prompts/post_review_comments.ts"
+  },
+  "evalCapturesReferenced": [
+    {
+      "path": "evals/review-workflow-eval/captures/served_workflow.md",
+      "sha256": "b69e5f23986f2b1d0aa9c0e6e95d5197ec153ce5ce51f1ffc853c0bee155c6d1",
+      "bytes": 18381,
+      "note": "left in place, unchanged; not copied"
+    },
+    {
+      "path": "evals/review-workflow-eval/captures/current_local_workflow.md",
+      "sha256": "bcbd486b2053284e5316974e29e19f84bba2571fa8e0b0848de9be6f12e96660",
+      "bytes": 28213,
+      "note": "left in place, unchanged; not copied"
+    },
+    {
+      "path": "evals/review-workflow-eval/served_raw.txt",
+      "sha256": "df9363ef10069207699c4d8c2a1129470b2e630d8fe9ecfaf8497d8633c85acc",
+      "bytes": 18602,
+      "note": "left in place, unchanged; not copied"
+    },
+    {
+      "path": "evals/review-workflow-eval/served_recheck.txt",
+      "sha256": "57990b41764c2737c91c798ac6f3edd84945812a9126484adcf4c894421bcb8b",
+      "bytes": 18602,
+      "note": "left in place, unchanged; not copied"
+    }
+  ],
+  "excludedByPolicy": [
+    "ctf.ts and ctf_old.ts (unrelated CTF prompt sources, excluded from image copies)",
+    "evals capture outputs and results (left in place, referenced by hash)"
+  ]
+}

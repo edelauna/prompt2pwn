@@ -1,0 +1,13 @@
+{
+  "completedRuns": 18,
+  "plannedRuns": 40,
+  "notRun": 22,
+  "totalModelRequestsIncludingRetries": 32,
+  "hardRequestCap": 60,
+  "abortReason": "global_deadline",
+  "wallClockMinutes": "22.06",
+  "okRuns": 11,
+  "nullContent": 5,
+  "unparseable": 0,
+  "errored": 7
+}

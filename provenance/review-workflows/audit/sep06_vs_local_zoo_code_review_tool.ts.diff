@@ -1,0 +1,11 @@
+--- sep06-image/zoo_code_review_tool.ts
++++ current-local/zoo_code_review_tool.ts
+@@ -22,7 +22,7 @@
+ 
+ export const zooCodeReviewToolConfig = {
+   description:
+-    "Return the lightweight Zoo Code review workflow for a validated branch/ref, exact commit SHA, or GitHub PR: one parent-agent semantic review of the exact local snapshot with no subagents and at most one targeted validation, reusing exact-head CI/CodeRabbit evidence instead of replaying it. CI-complementary by design; this adapter is read-only, and executing the returned workflow remains subject to normal approvals.",
++    "Return the lightweight Zoo Code review workflow for a validated branch/ref, exact commit SHA, or GitHub PR: one parent-agent semantic review of the exact local snapshot with no subagents, inspection and synthesis of exact-head CI evidence (warnings, mutation artifacts, lifecycle/model-check classifications, never only the green conclusion), at most one read-only inspect_zoo_runtime_state helper call when persistence boundaries are in scope, and at most one targeted validation. CI-complementary by design; this adapter is read-only, and executing the returned workflow remains subject to normal approvals.",
+   inputSchema: zooCodeReviewToolInputSchema,
+   annotations: {
+     readOnlyHint: true,

@@ -17,6 +17,8 @@ jobs:
           cache: true
       - run: deno task check
       - run: deno task test
+      - name: Review-workflow package tests (mcp-xai scoped, excludes opt-in Docker smoke)
+        run: deno task test:review-workflows
       - run: deno task lint
       - run: deno fmt --check
       - name: Coverage

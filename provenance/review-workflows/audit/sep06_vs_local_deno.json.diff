@@ -1,0 +1,11 @@
+--- sep06-image/deno.json
++++ current-local/deno.json
+@@ -4,7 +4,7 @@
+     "lint": "deno lint .",
+     "fmt": "deno fmt .",
+     "test": "deno test -A",
+-    "test:review-workflows": "deno test -A parallel_code_review_command_test.ts parallel_code_review_tool_test.ts zoo_code_review_command_test.ts zoo_code_review_tool_test.ts mcp_project_config_test.ts server_integration_test.ts dockerfile_packaging_test.ts review_mode_test.ts prompts/parallel_code_review_test.ts prompts/parallel_code_review_zoo_test.ts prompts/zoo_code_review_test.ts prompts/zoo_review_policy_test.ts prompts/zoo_review_live_gh_integration_test.ts",
++    "test:review-workflows": "deno test -A parallel_code_review_command_test.ts parallel_code_review_tool_test.ts post_review_comments_command_test.ts post_review_comments_prepare_tool_test.ts post_review_comments_tool_test.ts zoo_code_review_command_test.ts zoo_code_review_tool_test.ts zoo_runtime_inspection_test.ts zoo_runtime_inspection_tool_test.ts mcp_project_config_test.ts server_integration_test.ts dockerfile_packaging_test.ts review_mode_test.ts install_review_mode_test.ts post_pending_review_mutation_test.ts prompts/parallel_code_review_test.ts prompts/parallel_code_review_zoo_test.ts prompts/post_review_comments_test.ts prompts/zoo_code_review_test.ts prompts/zoo_review_policy_test.ts",
+     "smoke:docker": "MCP_XAI_DOCKER_SMOKE=1 deno test -A docker_image_smoke_test.ts"
+   },
+   "compilerOptions": {

@@ -1,3 +1,6 @@
+import { registerParallelCodeReviewWorkflowTool } from "./parallel_code_review_tool.ts";
+import { registerZooCodeReviewWorkflowTool } from "./zoo_code_review_tool.ts";
+import { registerZooRuntimeInspectionTool } from "./zoo_runtime_inspection_tool.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { Context, Hono } from "hono";
@@ -182,6 +185,10 @@ const mcpServer = new McpServer({
   description:
     "MCP server providing web search and X (Twitter) search tools powered by xAI API",
 });
+
+registerParallelCodeReviewWorkflowTool(mcpServer);
+registerZooCodeReviewWorkflowTool(mcpServer);
+registerZooRuntimeInspectionTool(mcpServer);
 
 mcpServer.registerTool(
   "web_search",

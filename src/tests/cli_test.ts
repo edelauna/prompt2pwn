@@ -636,7 +636,7 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
     assertEquals(shellSnippet.includes("rm -rf /target/.local"), false);
     assertEquals(
       shellSnippet.includes(
-        "if [ ! -x /home/goose/.local/bin/claude ]; then cp -a /seed/.local/. /target/.local; fi",
+        "touch /target/.prompt2pwn-claude-copying && cp -a /seed/.local/. /target/.local",
       ),
       true,
     );
@@ -650,10 +650,16 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
       ),
       true,
     );
-    assert(
-      shellSnippet.indexOf("test -x /home/goose/.local/bin/claude") <
-        shellSnippet.indexOf("cp /seed/.prompt2pwn-claude-seed-version"),
+    const verify = shellSnippet.indexOf(
+      "test -x /home/goose/.local/bin/claude",
     );
+    const clearCopying = shellSnippet.indexOf(
+      "rm -f /target/.prompt2pwn-claude-copying",
+    );
+    const writeVersion = shellSnippet.indexOf(
+      "cp /seed/.prompt2pwn-claude-seed-version",
+    );
+    assert(verify >= 0 && verify < clearCopying && clearCopying < writeVersion);
     assertEquals(
       writes.some(({ path, content }) =>
         path.endsWith("/playwright-chromium") && content.includes("exec ")
@@ -668,6 +674,7 @@ Deno.test("syncClaudeHomeVolume refreshes runtime assets without nesting .local"
       true,
     );
   } finally {
+    Deno.mkdir = originalMkdir;
     Deno.Command = originalCommand;
     Deno.makeTempDir = originalMakeTempDir;
     Deno.writeTextFile = originalWriteTextFile;

@@ -2,6 +2,7 @@ import { PLAYWRIGHT_LAUNCHER } from "./playwright.ts";
 import { join } from "path";
 
 const CLAUDE_HOME_SEED_MARKER = ".prompt2pwn-claude-seed-version";
+const CLAUDE_HOME_COPYING_MARKER = ".prompt2pwn-claude-copying";
 
 function buildClaudeMcpConfig() {
   return {
@@ -122,7 +123,7 @@ export async function syncClaudeHomeVolume(
         "alpine",
         "sh",
         "-c",
-        `cat /target/${CLAUDE_HOME_SEED_MARKER} 2>/dev/null || true`,
+        `if [ ! -e /target/${CLAUDE_HOME_COPYING_MARKER} ]; then cat /target/${CLAUDE_HOME_SEED_MARKER} 2>/dev/null || true; fi`,
       ],
       stdout: "piped",
       stderr: "piped",
@@ -194,7 +195,7 @@ export async function syncClaudeHomeVolume(
         "-c",
         [
           "mkdir -p /target/.cache /target/.local/bin",
-          "if [ ! -x /home/goose/.local/bin/claude ]; then cp -a /seed/.local/. /target/.local; fi",
+          `if [ -e /target/${CLAUDE_HOME_COPYING_MARKER} ] || [ ! -x /home/goose/.local/bin/claude ]; then touch /target/${CLAUDE_HOME_COPYING_MARKER} && cp -a /seed/.local/. /target/.local; fi`,
           'if [ -x /seed/.local/bin/rtk ]; then rtk_tmp=$(mktemp /target/.local/bin/.rtk.XXXXXX) && cp -p /seed/.local/bin/rtk "$rtk_tmp" && mv -f "$rtk_tmp" /target/.local/bin/rtk; fi',
           "test -x /home/goose/.local/bin/claude || { echo 'Claude executable missing from seeded home' >&2; exit 1; }",
           "rm -rf /target/.cache/ms-playwright",
@@ -203,6 +204,7 @@ export async function syncClaudeHomeVolume(
           "cp -a /seed/.tunnelto /target/.tunnelto",
           "cp /seed/playwright-chromium /target/.local/bin/playwright-chromium",
           "chmod +x /target/.local/bin/playwright-chromium",
+          `rm -f /target/${CLAUDE_HOME_COPYING_MARKER}`,
           `cp /seed/${CLAUDE_HOME_SEED_MARKER} /target/${CLAUDE_HOME_SEED_MARKER}`,
         ].join(" && "),
       ],

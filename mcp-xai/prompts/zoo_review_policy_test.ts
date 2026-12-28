@@ -115,8 +115,8 @@ Deno.test("the budget is partitioned so snapshot collection cannot starve CI syn
       ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection +
       ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation,
   );
-  assertEquals(MAX_ZOO_REVIEW_EVIDENCE_UNITS, 13);
-  assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.snapshot, 9);
+  assertEquals(MAX_ZOO_REVIEW_EVIDENCE_UNITS, 14);
+  assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.snapshot, 10);
   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.ciSynthesis, 2);
   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection, 1);
   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation, 1);
@@ -169,9 +169,9 @@ Deno.test("the protective-history query is one enumerated, conditional unit shar
 Deno.test("protective history shares the snapshot reservation and is unavailable when it is exhausted", () => {
   const remaining = (plan: ZooEvidencePlan) =>
     zooSnapshotUnitsRemainingForProtectiveHistory(plan);
-  assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 1);
-  assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 0);
-  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 6);
+  assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 2);
+  assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 4);
+  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 3);
   // Where a snapshot unit remains, snapshot plus history execution stays
   // inside the snapshot reservation; where none remains, the query is
   // unavailable instead of borrowing from another reservation.
@@ -231,7 +231,7 @@ Deno.test("no enumerated evidence item smuggles compound operators", () => {
 Deno.test("budget accounting is per executed program, not per wrapper invocation", () => {
   // Unit totals are the sum of per-program costs, so a hypothetical
   // two-program pipeline costs two units even if wrapped in one shell call.
-  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 3);
+  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 7);
   assertEquals(
     zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
     ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items.reduce(
@@ -270,9 +270,6 @@ Deno.test("plans cover the full effective diff: committed, staged, unstaged, and
   ]);
   assertArrayIncludes(itemIds(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), [
     "pr-diff",
-    "pr-staged-patch",
-    "pr-unstaged-patch",
-    "pr-untracked-hashes",
   ]);
   // Stage boundaries and deleted preimages are captured, not inferred.
   const staged = ZOO_BRANCH_EVIDENCE_PLAN.items.find((item) =>
@@ -298,45 +295,27 @@ Deno.test("PR plans resolve authenticated repo identity, base/head SHAs, and ver
   const view = ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) =>
     item.id === "pr-view"
   );
+  assertEquals(view?.args, ZOO_PR_REST_METADATA_ARGS);
+  assertStringIncludes(ZOO_PR_REST_METADATA_JQ, "baseRef: .base.ref");
+  assertEquals(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items[0], view);
+  assertEquals(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items[0].args, view?.args);
   assertEquals(
-    view?.captures.includes("PR base SHA (baseRefOid, the comparison base)"),
-    true,
+    ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) =>
+      item.id === "pr-merge-base"
+    )?.args,
+    ["merge-base", "<base-sha>", "<head-sha>"],
   );
   assertEquals(
-    view?.captures.includes("PR head SHA (headRefOid)"),
-    true,
+    ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) => item.id === "pr-diff")
+      ?.args,
+    [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-color",
+      "<merge-base>..<head-sha>",
+    ],
   );
-});
-
-Deno.test("every enumerated PR gh call is explicitly scoped to the target repository", () => {
-  for (
-    const plan of [
-      ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN,
-      ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN,
-    ]
-  ) {
-    for (const item of plan.items) {
-      if (item.program !== "gh" || item.args[0] !== "pr") continue;
-      assertEquals(
-        item.args.includes("--repo"),
-        true,
-        `${plan.mode}/${item.id} must carry --repo (never the ambient repository)`,
-      );
-      assertEquals(
-        item.args[item.args.indexOf("--repo") + 1],
-        "<owner>/<repo>",
-        `${plan.mode}/${item.id} --repo must be the target repository placeholder`,
-      );
-      if (item.args[0] === "pr" && item.args[1] === "diff") {
-        assertEquals(
-          item.args.includes("--color") &&
-            item.args[item.args.indexOf("--color") + 1] === "never",
-          true,
-          `${plan.mode}/${item.id} patch bytes must be uncolored`,
-        );
-      }
-    }
-  }
 });
 
 Deno.test("local-head/PR mismatch selects the remote-only plan", () => {
@@ -383,10 +362,24 @@ Deno.test("foreign-repository PR selects the remote-only plan and never local co
     item.id === "pr-remote-diff"
   );
   assertEquals(contentItems.length, 1);
+  assertEquals(contentItems[0].args, [
+    "api",
+    "--hostname",
+    "github.com",
+    "repos/<owner>/<repo>/compare/<merge-base>...<head-sha>",
+    "-H",
+    "Accept: application/vnd.github.diff",
+  ]);
   assertEquals(
-    contentItems[0].args.join(" ").startsWith("pr diff"),
-    true,
-    "gh pr diff <number> is the single bounded remote evidence operation",
+    plan.items.find(({ id }) => id === "pr-remote-merge-base")?.args,
+    [
+      "api",
+      "--hostname",
+      "github.com",
+      "repos/<owner>/<repo>/compare/<base-sha>...<head-sha>",
+      "--jq",
+      ".merge_base_commit.sha",
+    ],
   );
 });
 
@@ -1087,57 +1080,6 @@ Deno.test("a successful validation cannot override semantic findings", () => {
   }
 });
 
-Deno.test("a deterministic targeted-validation failure is FAIL, not a pass", () => {
-  assertEquals(
-    decideZooReviewVerdict(
-      baseDecision({ validationRan: true, validationPassed: false }),
-    ),
-    "FAIL",
-  );
-  // The deterministic failure precedes escalation: a failed validation is
-  // FAIL even when escalation criteria are also met.
-  assertEquals(
-    decideZooReviewVerdict(
-      baseDecision({
-        validationRan: true,
-        validationPassed: false,
-        materialUncertainty: true,
-      }),
-    ),
-    "FAIL",
-  );
-  // Without a run, the same input keeps the review-only verdict.
-  assertEquals(
-    decideZooReviewVerdict(baseDecision({ validationPassed: false })),
-    "REVIEW-ONLY PASS",
-  );
-});
-
-Deno.test("an explicit current required-check failure at the captured exact SHA fails, and only that", () => {
-  assertEquals(
-    decideZooReviewVerdict(
-      baseDecision({ requiredCheckFailedAtSnapshotSha: true }),
-    ),
-    "FAIL",
-  );
-  // Evidence insufficiency still wins: an unreadable snapshot stays
-  // INCONCLUSIVE even with the failure signal.
-  assertEquals(
-    decideZooReviewVerdict(
-      baseDecision({
-        requiredCheckFailedAtSnapshotSha: true,
-        evidenceSupportsDecision: false,
-      }),
-    ),
-    "INCONCLUSIVE",
-  );
-  // The flag absent never fails the review by itself.
-  assertEquals(
-    decideZooReviewVerdict(baseDecision()),
-    "REVIEW-ONLY PASS",
-  );
-});
-
 Deno.test("a pass requires zero actionable findings and no material coverage gaps", () => {
   assertEquals(
     decideZooReviewVerdict(baseDecision()),
@@ -1237,7 +1179,7 @@ Deno.test("rendered plans are enumerated, name each command, and state the budge
   // from the enforced reservations.
   assertStringIncludes(
     budget,
-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
+    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
   );
   assertStringIncludes(
     renderZooEvidenceBudget(ZOO_CI_SYNTHESIS_PLAN),
@@ -1435,4 +1377,70 @@ Deno.test("the shared render states the checklist, stages, and every evidence ru
   }
   assertStringIncludes(rendered, "Never invent measurements");
   assertStringIncludes(rendered, "total task metrics");
+});
+
+Deno.test("a deterministic targeted-validation failure is FAIL, not a pass", () => {
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({ validationRan: true, validationPassed: false }),
+    ),
+    "FAIL",
+  );
+  // The deterministic failure precedes escalation: a failed validation is
+  // FAIL even when escalation criteria are also met.
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({
+        validationRan: true,
+        validationPassed: false,
+        materialUncertainty: true,
+      }),
+    ),
+    "FAIL",
+  );
+  // Without a run, the same input keeps the review-only verdict.
+  assertEquals(
+    decideZooReviewVerdict(baseDecision({ validationPassed: false })),
+    "REVIEW-ONLY PASS",
+  );
+});
+
+Deno.test("an explicit current required-check failure at the captured exact SHA fails, and only that", () => {
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({ requiredCheckFailedAtSnapshotSha: true }),
+    ),
+    "FAIL",
+  );
+  // Evidence insufficiency still wins: an unreadable snapshot stays
+  // INCONCLUSIVE even with the failure signal.
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({
+        requiredCheckFailedAtSnapshotSha: true,
+        evidenceSupportsDecision: false,
+      }),
+    ),
+    "INCONCLUSIVE",
+  );
+  // The flag absent never fails the review by itself.
+  assertEquals(
+    decideZooReviewVerdict(baseDecision()),
+    "REVIEW-ONLY PASS",
+  );
+});
+
+Deno.test("each PR REST evidence call is scoped to the target repository", () => {
+  for (
+    const plan of [
+      ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN,
+      ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN,
+    ]
+  ) {
+    for (const item of plan.items.filter(({ program }) => program === "gh")) {
+      if (item.args[0] === "repo" && item.args[1] === "view") continue;
+      assertEquals(item.args.slice(0, 3), ["api", "--hostname", "github.com"]);
+      assertStringIncludes(item.args[3], "repos/<owner>/<repo>/");
+    }
+  }
 });

@@ -1,4 +1,5 @@
 import {
+  assert,
   assertEquals,
   assertFalse,
   assertStringIncludes,
@@ -113,21 +114,23 @@ Deno.test("lightweight workflow canonicalizes GitHub PR targets and gates eviden
   }
 });
 
-Deno.test("PR mode defines the comparison base separately from the head and never a merge-base", () => {
+Deno.test("PR mode uses REST metadata and reviews the verified merge-base-to-head diff", () => {
   const workflow = buildZooCodeReviewWorkflow({
     target: "https://github.com/example/project/pull/42",
   });
-  assertStringIncludes(workflow, "**Comparison base (defined separately):**");
-  assertStringIncludes(workflow, "`baseRefOid`");
   assertStringIncludes(
     workflow,
-    "is never called a merge-base; no local merge-base is computed for PR review",
+    "gh api --hostname github.com 'repos/example/project/pulls/42'",
   );
-  assertStringIncludes(workflow, "`headRefOid`");
+  assertFalse(workflow.includes("baseRefOid"));
+  assertStringIncludes(workflow, "`git merge-base <base-sha> <head-sha>`");
   assertStringIncludes(
     workflow,
-    "resolves the authenticated repository identity of this workspace",
+    "`git diff --no-ext-diff --no-textconv --no-color <merge-base>..<head-sha>`",
   );
+  assertStringIncludes(workflow, "Never substitute a local base branch tip");
+  assertStringIncludes(workflow, "List local-only changes separately");
+  assertStringIncludes(workflow, "the verdict is **INCONCLUSIVE**");
   // Verification of both repo identity and head happens before local use.
   assertStringIncludes(
     workflow,
@@ -142,28 +145,7 @@ Deno.test("PR mismatch and foreign repositories fail closed to the remote-only p
   assertStringIncludes(workflow, "Remote-only plan");
   assertStringIncludes(workflow, "do **not** review unrelated local code");
   assertStringIncludes(workflow, "never checkout, stash, or clone");
-  assertStringIncludes(
-    workflow,
-    "`gh pr diff <number> --repo <owner>/<repo> --color never`",
-  );
-  // Every enumerated PR gh call is explicitly scoped to the target
-  // repository (Sep 6 safeguard, restored).
-  assertStringIncludes(
-    workflow,
-    "pr view <number> --repo <owner>/<repo> --json",
-  );
-  assertStringIncludes(
-    workflow,
-    "Required checks.",
-  );
-  assertStringIncludes(
-    workflow,
-    "an explicit current required-check failure tied to the captured exact snapshot SHA",
-  );
-  assertStringIncludes(
-    workflow,
-    "Cancelled, skipped, neutral, superseded, and non-required checks never fail the review by themselves",
-  );
+  assertStringIncludes(workflow, "compare/<merge-base>...<head-sha>");
   assertStringIncludes(
     workflow,
     "single bounded read-only remote evidence operation",
@@ -172,10 +154,42 @@ Deno.test("PR mismatch and foreign repositories fail closed to the remote-only p
     workflow,
     "the verdict is **INCONCLUSIVE**",
   );
+  assertStringIncludes(
+    workflow,
+    "If local merge-base verification fails, switch to the remote-only plan",
+  );
+  assertStringIncludes(
+    workflow,
+    "Local-only findings are diagnostic and must not affect the PR verdict",
+  );
+  assertStringIncludes(workflow, "Skip it on a dirty or remote-only PR review");
+  const exactPlan =
+    workflow.split("Exact-match plan:")[1].split("Remote-only plan")[0];
+  assertStringIncludes(exactPlan, "repos/example/project/pulls/42");
+  assertFalse(exactPlan.includes("<owner>/<repo>"));
+  assertFalse(exactPlan.includes("<number>"));
+  assertFalse(exactPlan.includes("pr-diff-hash"));
+  assert(exactPlan.indexOf("pr-status") < exactPlan.indexOf("pr-merge-base"));
+  assert(exactPlan.indexOf("pr-merge-base") < exactPlan.indexOf("pr-diff"));
+  assertStringIncludes(
+    workflow,
+    "If the checkout is dirty, list local-only paths separately and switch to the remote-only plan",
+  );
+  assertStringIncludes(workflow, "**Required checks.**");
+  assertStringIncludes(
+    workflow,
+    "parsed state for the exact snapshot SHA is FAIL",
+  );
+  assertStringIncludes(
+    workflow,
+    "non-required, and stale-SHA results never fail the review by themselves",
+  );
   // The rendered remote-only plan itself must appear in the workflow.
   assertStringIncludes(
     workflow,
-    renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
+    renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN)
+      .replaceAll("<owner>/<repo>", "example/project")
+      .replaceAll("<number>", "42"),
   );
 });
 
@@ -313,7 +327,7 @@ Deno.test("budget accounting is per executed program with an enumerated allowlis
   assertStringIncludes(workflow, "hard-partitioned");
   assertStringIncludes(
     workflow,
-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
+    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
   );
   // Unspent reservations never transfer between phases.
   assertStringIncludes(workflow, "Unspent reservation units never transfer");
@@ -352,7 +366,7 @@ Deno.test("budget accounting is per executed program with an enumerated allowlis
 
 Deno.test("the authoritative budget table agrees exactly across branch and PR variants", () => {
   const partition =
-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation";
+    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation";
   const ceiling = `of at most ${MAX_ZOO_REVIEW_EVIDENCE_UNITS}`;
   for (
     const target of [
@@ -414,11 +428,11 @@ Deno.test("protective-history collection is enumerated, budgeted, and resolved b
   );
   assertStringIncludes(
     semantic,
-    "Snapshot units left for this query by plan: branch plan 1, PR exact-match plan 0, PR remote-only plan 6",
+    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 4, PR remote-only plan 3",
   );
   assertStringIncludes(
     semantic,
-    "unavailable — exhausted snapshot reservation",
+    "unavailable** (exhausted snapshot reservation or ineligible PR checkout)",
   );
   assertStringIncludes(
     semantic,

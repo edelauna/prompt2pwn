@@ -35,7 +35,7 @@ export const ZOO_EVIDENCE_BUDGET_PARTITION = {
    * The shared protective-history allowance comes out of this reservation:
    * the one conditional protective-history query (`git log -S`) runs only
    * while at least one reserved snapshot unit remains unspent. */
-  snapshot: 9,
+  snapshot: 10,
   /** CI evidence synthesis: at most two API/program operations. */
   ciSynthesis: 2,
   /** Conditional read-only runtime introspection: one helper call. */
@@ -242,9 +242,40 @@ export const ZOO_BRANCH_EVIDENCE_PLAN: ZooEvidencePlan = {
 
 /** PR targets, exact-match path: the local repository identity and HEAD match
  * the PR repository and head SHA, so local files may be used as evidence. */
+/** jq projection for the portable REST PR metadata request. */
+export const ZOO_PR_REST_METADATA_JQ =
+  "{number: .number, url: .html_url, baseRepo: .base.repo.full_name, baseRef: .base.ref, baseSha: .base.sha, headSha: .head.sha, headRepo: .head.repo.full_name}";
+
+/** Exact argument vector of the portable REST PR metadata request. The
+ * endpoint placeholder is substituted with the verified owner/repo/number. */
+export const ZOO_PR_REST_METADATA_ARGS = [
+  "api",
+  "--hostname",
+  "github.com",
+  "repos/<owner>/<repo>/pulls/<number>",
+  "--jq",
+  ZOO_PR_REST_METADATA_JQ,
+] as const;
+
+const PR_METADATA_EVIDENCE: ZooEvidenceItem = {
+  id: "pr-view",
+  purpose: "Resolve PR metadata through the read-only GitHub REST API.",
+  program: "gh",
+  args: ZOO_PR_REST_METADATA_ARGS,
+  captures: [
+    "PR base repository and ref",
+    "PR base SHA (baseSha)",
+    "PR head SHA (headSha)",
+    "PR head repository identity",
+    "PR number and URL",
+  ],
+  unitCost: 1,
+};
+
 export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
   mode: "pr-exact-match",
   items: [
+    PR_METADATA_EVIDENCE,
     {
       id: "pr-repo-identity",
       purpose:
@@ -263,28 +294,6 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
-      id: "pr-view",
-      purpose:
-        "Resolve the PR's comparison base (baseRefOid), head SHA (headRefOid), head repository identity, and URL from the GitHub API, explicitly scoped to the target repository with --repo (never the ambient repository).",
-      program: "gh",
-      args: [
-        "pr",
-        "view",
-        "<number>",
-        "--repo",
-        "<owner>/<repo>",
-        "--json",
-        "baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,url",
-      ],
-      captures: [
-        "PR base SHA (baseRefOid, the comparison base)",
-        "PR head SHA (headRefOid)",
-        "PR head repository identity",
-        "PR URL",
-      ],
-      unitCost: 1,
-    },
-    {
       id: "pr-status",
       purpose:
         "Capture porcelain status metadata and the complete untracked inventory of the matched local snapshot.",
@@ -294,59 +303,29 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
+      id: "pr-merge-base",
+      purpose: "Compute the merge base from the two exact PR SHAs.",
+      program: "git",
+      args: ["merge-base", "<base-sha>", "<head-sha>"],
+      captures: ["verified PR merge-base SHA"],
+      unitCost: 1,
+      condition:
+        "after repository, local HEAD, and clean-worktree verification succeeds",
+    },
+    {
       id: "pr-diff",
       purpose:
-        "Capture the complete PR patch from the GitHub API, including deleted-file preimages as patch text, explicitly scoped to the target repository with --repo (never the ambient repository) and uncolored with --color never.",
-      program: "gh",
+        "Capture the committed diff from the verified merge base to the verified PR head, including deleted-file preimages as patch text.",
+      program: "git",
       args: [
-        "pr",
         "diff",
-        "<number>",
-        "--repo",
-        "<owner>/<repo>",
-        "--color",
-        "never",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "<merge-base>..<head-sha>",
       ],
       captures: ["full PR patch bytes", "deleted preimages as patch text"],
       unitCost: 1,
-    },
-    {
-      id: "pr-diff-hash",
-      purpose: "Digest the captured PR patch bytes for the dirty fingerprint.",
-      program: "git",
-      args: ["hash-object", "--stdin"],
-      captures: ["digest of the PR patch bytes"],
-      unitCost: 1,
-      condition: HASH_CONDITION,
-    },
-    {
-      id: "pr-staged-patch",
-      purpose:
-        "Capture the staged patch of the matched local snapshot (stage boundary).",
-      program: "git",
-      args: ["diff", "--cached"],
-      captures: ["full staged patch bytes"],
-      unitCost: 1,
-    },
-    {
-      id: "pr-unstaged-patch",
-      purpose:
-        "Capture the unstaged patch of the matched local snapshot (worktree vs index).",
-      program: "git",
-      args: ["diff"],
-      captures: ["full unstaged patch bytes"],
-      unitCost: 1,
-    },
-    {
-      id: "pr-untracked-hashes",
-      purpose:
-        "Digest every relevant untracked file's content, keyed by path, in one read-only batch.",
-      program: "git",
-      args: ["hash-object", "--stdin-paths"],
-      captures: ["content digest per untracked file, keyed by sorted path"],
-      unitCost: 1,
-      condition:
-        "fed the sorted relevant untracked paths from the porcelain inventory via stdin; every relevant untracked file must be covered, or the snapshot fails closed",
     },
   ],
 };
@@ -360,6 +339,7 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
 export const ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN: ZooEvidencePlan = {
   mode: "pr-remote-only",
   items: [
+    { ...PR_METADATA_EVIDENCE, id: "pr-remote-view" },
     {
       id: "pr-remote-repo-identity",
       purpose:
@@ -370,40 +350,61 @@ export const ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
-      id: "pr-remote-view",
+      id: "pr-remote-local-head",
+      purpose: "Account for the local HEAD obtained before switching plans.",
+      program: "git",
+      args: ["rev-parse", "HEAD"],
+      captures: ["local HEAD SHA"],
+      unitCost: 1,
+      condition: "reuse the result if already collected; otherwise skip",
+    },
+    {
+      id: "pr-remote-local-status",
+      purpose: "Account for local status captured before switching plans.",
+      program: "git",
+      args: ["status", "--porcelain=v1", "--untracked-files=all"],
+      captures: ["local-only status inventory"],
+      unitCost: 1,
+      condition: "reuse the result if already collected; otherwise skip",
+    },
+    {
+      id: "pr-remote-local-merge-base-attempt",
       purpose:
-        "Resolve the PR's base/head SHAs, head repository identity, and URL from the GitHub API to establish the exact mismatch, explicitly scoped to the target repository with --repo (never the ambient repository).",
+        "Account for a local merge-base attempt that caused the plan switch.",
+      program: "git",
+      args: ["merge-base", "<base-sha>", "<head-sha>"],
+      captures: ["failed local verification, when attempted"],
+      unitCost: 1,
+      condition: "count an already executed attempt only; never rerun it",
+    },
+    {
+      id: "pr-remote-merge-base",
+      purpose:
+        "Verify the merge base for the exact PR base and head SHAs via GitHub.",
       program: "gh",
       args: [
-        "pr",
-        "view",
-        "<number>",
-        "--repo",
-        "<owner>/<repo>",
-        "--json",
-        "baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,url",
+        "api",
+        "--hostname",
+        "github.com",
+        "repos/<owner>/<repo>/compare/<base-sha>...<head-sha>",
+        "--jq",
+        ".merge_base_commit.sha",
       ],
-      captures: [
-        "PR base SHA (baseRefOid, the comparison base)",
-        "PR head SHA (headRefOid)",
-        "PR head repository identity",
-        "PR URL",
-      ],
+      captures: ["verified PR merge-base SHA"],
       unitCost: 1,
     },
     {
       id: "pr-remote-diff",
       purpose:
-        "Retrieve the complete PR patch in the single bounded remote evidence operation; it substitutes for local file contents. Explicitly scoped to the target repository with --repo (never the ambient repository; in this mode the ambient repository is not the PR repository) and uncolored with --color never.",
+        "Retrieve the complete PR patch in the single bounded remote evidence operation; it substitutes for local file contents.",
       program: "gh",
       args: [
-        "pr",
-        "diff",
-        "<number>",
-        "--repo",
-        "<owner>/<repo>",
-        "--color",
-        "never",
+        "api",
+        "--hostname",
+        "github.com",
+        "repos/<owner>/<repo>/compare/<merge-base>...<head-sha>",
+        "-H",
+        "Accept: application/vnd.github.diff",
       ],
       captures: [
         "full PR patch bytes",
@@ -513,7 +514,14 @@ export const ZOO_CI_SYNTHESIS_PLAN: ZooEvidencePlan = {
       purpose:
         "One bounded detail request for the snapshot's run: mutation warnings/artifacts or lifecycle/model-check summaries, scoped to changed packages and lines, with relevant mutant detail capped and the remaining count summarized. When no mutation or lifecycle evidence exists but bot-review provenance does, this same request may fetch the review provenance instead.",
       program: "gh",
-      args: ["api", "<one-discovered-summary-or-artifact-endpoint>"],
+      args: [
+        "api",
+        "--method",
+        "GET",
+        "--hostname",
+        "github.com",
+        "repos/<verified-owner>/<verified-repo>/<verified-ci-or-review-resource-path>",
+      ],
       captures: [
         "mutation classifications (killed, timeout, survived, no-coverage, ignored counts)",
         "lifecycle/model-check witness classifications with stated bounds",
@@ -521,7 +529,7 @@ export const ZOO_CI_SYNTHESIS_PLAN: ZooEvidencePlan = {
       ],
       unitCost: 1,
       condition:
-        "only when the summary inspection shows a relevant gap, truncation, or incomplete evidence, or when bot-review provenance is needed; the endpoint comes from the discovered CI configuration, never guessed",
+        "only when the summary inspection shows a relevant gap, truncation, or incomplete evidence, or when bot-review provenance is needed; use only an established GitHub API read path under the verified repository. Repository configuration may identify a relevant resource, but supply only corroborated IDs in the expected format. Reject arbitrary endpoints, hosts, query parameters, or namespace changes",
     },
   ],
 };
@@ -618,21 +626,6 @@ export function classifyZooArtifactAttribution(input: {
   }
   return input.artifactHeadSha === input.snapshotHeadSha ? "current" : "stale";
 }
-
-/** jq projection for the portable REST PR metadata request. */
-export const ZOO_PR_REST_METADATA_JQ =
-  "{number: .number, url: .html_url, baseRepo: .base.repo.full_name, baseSha: .base.sha, headSha: .head.sha, headRepo: .head.repo.full_name}";
-
-/** Exact argument vector of the portable REST PR metadata request. The
- * endpoint placeholder is substituted with the verified owner/repo/number. */
-export const ZOO_PR_REST_METADATA_ARGS = [
-  "api",
-  "--hostname",
-  "github.com",
-  "repos/<owner>/<repo>/pulls/<number>",
-  "--jq",
-  ZOO_PR_REST_METADATA_JQ,
-] as const;
 
 export interface ZooPrRestMetadata {
   number: number;
@@ -1197,7 +1190,10 @@ export function decideZooReviewVerdict(
  * exact command, purpose, captured data, and unit cost. */
 export function renderZooEvidencePlan(plan: ZooEvidencePlan): string {
   return plan.items.map((item, index) => {
-    const command = `${item.program} ${item.args.join(" ")}`;
+    const args = item.args.map((arg) =>
+      /[\s<>]/.test(arg) && item.args[0] === "api" ? `'${arg}'` : arg
+    );
+    const command = `${item.program} ${args.join(" ")}`;
     const condition = item.condition ? ` Only: ${item.condition}.` : "";
     return `${
       index + 1

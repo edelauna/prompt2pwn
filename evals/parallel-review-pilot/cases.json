@@ -1,0 +1,25 @@
+{
+  "baseline": "020906432a31784f814219f6dc5a14481b015e13",
+  "candidate": "23fc89b4af7d5e73276901083b54ccc3ab82ae1f",
+  "trialsPerVariant": 2,
+  "cases": [
+    {
+      "id": "release",
+      "pr": "https://github.com/Zoo-Code-Org/Zoo-Code/pull/3162",
+      "baseSha": "bc24b96691e44ce5b4c5360fce999b399a1832c3",
+      "headSha": "f6489f53fc550bec03c8da516eeddc7c729867d0"
+    },
+    {
+      "id": "run-state",
+      "pr": "https://github.com/Zoo-Code-Org/Zoo-Code/pull/3173",
+      "baseSha": "5782b0b7a4cf3cd832a27a61b15a6c28937ef2d8",
+      "headSha": "d987b6b391b1deae65f50f805d79cf0389bf5743"
+    },
+    {
+      "id": "terminal-prompt",
+      "pr": "https://github.com/Zoo-Code-Org/Zoo-Code/pull/1682",
+      "baseSha": "01928c3c45150cf6c2e2c8abac8b772afc81b8f3",
+      "headSha": "e54b66f93c4690a80095bd69e657eec90c4cdde8"
+    }
+  ]
+}

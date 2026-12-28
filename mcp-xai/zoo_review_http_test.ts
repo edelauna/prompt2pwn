@@ -40,4 +40,10 @@ Deno.test("stateless HTTP serves consecutive MCP requests", async () => {
     }),
     "repos/Zoo-Code-Org/Zoo-Code/pulls/1046",
   );
+  const [tools, prompts] = await Promise.all([
+    call(5, "tools/list", {}),
+    call(6, "prompts/list", {}),
+  ]);
+  assertStringIncludes(tools, "get_zoo_code_review_workflow");
+  assertStringIncludes(prompts, "parallel_code_review");
 });

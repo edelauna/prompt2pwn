@@ -171,7 +171,7 @@ Deno.test("protective history shares the snapshot reservation and is unavailable
     zooSnapshotUnitsRemainingForProtectiveHistory(plan);
   assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 2);
   assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 0);
-  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 4);
+  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 3);
   // Where a snapshot unit remains, snapshot plus history execution stays
   // inside the snapshot reservation; where none remains, the query is
   // unavailable instead of borrowing from another reservation.
@@ -231,7 +231,7 @@ Deno.test("no enumerated evidence item smuggles compound operators", () => {
 Deno.test("budget accounting is per executed program, not per wrapper invocation", () => {
   // Unit totals are the sum of per-program costs, so a hypothetical
   // two-program pipeline costs two units even if wrapped in one shell call.
-  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 6);
+  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 7);
   assertEquals(
     zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
     ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items.reduce(
@@ -299,6 +299,7 @@ Deno.test("PR plans resolve authenticated repo identity, base/head SHAs, and ver
     item.id === "pr-view"
   );
   assertEquals(view?.args, ZOO_PR_REST_METADATA_ARGS);
+  assertStringIncludes(ZOO_PR_REST_METADATA_JQ, "baseRef: .base.ref");
   assertEquals(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items[0], view);
   assertEquals(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items[0].args, view?.args);
   assertEquals(
@@ -310,7 +311,13 @@ Deno.test("PR plans resolve authenticated repo identity, base/head SHAs, and ver
   assertEquals(
     ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) => item.id === "pr-diff")
       ?.args,
-    ["diff", "<merge-base>..<head-sha>"],
+    [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-color",
+      "<merge-base>..<head-sha>",
+    ],
   );
 });
 
@@ -358,9 +365,24 @@ Deno.test("foreign-repository PR selects the remote-only plan and never local co
     item.id === "pr-remote-diff"
   );
   assertEquals(contentItems.length, 1);
-  assertEquals(
-    contentItems[0].args[3],
+  assertEquals(contentItems[0].args, [
+    "api",
+    "--hostname",
+    "github.com",
     "repos/<owner>/<repo>/compare/<merge-base>...<head-sha>",
+    "-H",
+    "Accept: application/vnd.github.diff",
+  ]);
+  assertEquals(
+    plan.items.find(({ id }) => id === "pr-remote-merge-base")?.args,
+    [
+      "api",
+      "--hostname",
+      "github.com",
+      "repos/<owner>/<repo>/compare/<base-sha>...<head-sha>",
+      "--jq",
+      ".merge_base_commit.sha",
+    ],
   );
 });
 

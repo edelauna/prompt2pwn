@@ -226,10 +226,10 @@ workflow shares target/goal validation with the deep workflow but nothing else:
 separate rendering, no reviewer catalog, no delegation, and no persistent cache.
 Its evidence plans, partitioned budget policy (snapshot, CI synthesis, runtime
 introspection, and targeted validation reservations, so snapshot collection can
-never starve CI synthesis; the hard ceiling stays 13 units because the one
-conditional protective-history query shares the snapshot reservation and runs
-only while a snapshot unit remains, else it is reported unavailable),
-dirty-fingerprint spec, provenance classifier, CI-synthesis and
+never starve CI synthesis. The hard ceiling is 14 units, including the extra PR
+merge-base check. The conditional protective-history query shares the snapshot
+reservation and runs only while a snapshot unit remains, else it is reported
+unavailable), dirty-fingerprint spec, provenance classifier, CI-synthesis and
 mutation/lifecycle decision tables, introspection policy, CI-ownership policy,
 and verdict helper are structured, testable objects in
 [`prompts/zoo_review_policy.ts`](prompts/zoo_review_policy.ts), rendered into

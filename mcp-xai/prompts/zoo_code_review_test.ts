@@ -123,7 +123,10 @@ Deno.test("PR mode uses REST metadata and reviews the verified merge-base-to-hea
   );
   assertFalse(workflow.includes("baseRefOid"));
   assertStringIncludes(workflow, "`git merge-base <base-sha> <head-sha>`");
-  assertStringIncludes(workflow, "`git diff <merge-base>..<head-sha>`");
+  assertStringIncludes(
+    workflow,
+    "`git diff --no-ext-diff --no-textconv --no-color <merge-base>..<head-sha>`",
+  );
   assertStringIncludes(workflow, "Never substitute a local base branch tip");
   assertStringIncludes(workflow, "List local-only changes separately");
   assertStringIncludes(workflow, "the verdict is **INCONCLUSIVE**");
@@ -156,7 +159,7 @@ Deno.test("PR mismatch and foreign repositories fail closed to the remote-only p
   );
   assertStringIncludes(
     workflow,
-    "local-only findings are diagnostic and must not affect the PR verdict",
+    "Local-only findings are diagnostic and must not affect the PR verdict",
   );
   assertStringIncludes(workflow, "Skip it on a dirty or remote-only PR review");
   assertStringIncludes(workflow, "**Required checks.**");
@@ -412,11 +415,11 @@ Deno.test("protective-history collection is enumerated, budgeted, and resolved b
   );
   assertStringIncludes(
     semantic,
-    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 4",
+    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 3",
   );
   assertStringIncludes(
     semantic,
-    "unavailable — exhausted snapshot reservation",
+    "unavailable** (exhausted snapshot reservation or ineligible PR checkout)",
   );
   assertStringIncludes(
     semantic,

@@ -294,15 +294,6 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
-      id: "pr-merge-base",
-      purpose: "Compute the merge base from the two exact PR SHAs.",
-      program: "git",
-      args: ["merge-base", "<base-sha>", "<head-sha>"],
-      captures: ["verified PR merge-base SHA"],
-      unitCost: 1,
-      condition: "after repository and local HEAD verification succeeds",
-    },
-    {
       id: "pr-status",
       purpose:
         "Capture porcelain status metadata and the complete untracked inventory of the matched local snapshot.",
@@ -312,11 +303,27 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
+      id: "pr-merge-base",
+      purpose: "Compute the merge base from the two exact PR SHAs.",
+      program: "git",
+      args: ["merge-base", "<base-sha>", "<head-sha>"],
+      captures: ["verified PR merge-base SHA"],
+      unitCost: 1,
+      condition:
+        "after repository, local HEAD, and clean-worktree verification succeeds",
+    },
+    {
       id: "pr-diff",
       purpose:
         "Capture the committed diff from the verified merge base to the verified PR head, including deleted-file preimages as patch text.",
       program: "git",
-      args: ["diff", "<merge-base>..<head-sha>"],
+      args: [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "<merge-base>..<head-sha>",
+      ],
       captures: ["full PR patch bytes", "deleted preimages as patch text"],
       unitCost: 1,
     },
@@ -386,6 +393,15 @@ export const ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN: ZooEvidencePlan = {
       program: "git",
       args: ["rev-parse", "HEAD"],
       captures: ["local HEAD SHA"],
+      unitCost: 1,
+      condition: "reuse the result if already collected; otherwise skip",
+    },
+    {
+      id: "pr-remote-local-status",
+      purpose: "Account for local status captured before switching plans.",
+      program: "git",
+      args: ["status", "--porcelain=v1", "--untracked-files=all"],
+      captures: ["local-only status inventory"],
       unitCost: 1,
       condition: "reuse the result if already collected; otherwise skip",
     },

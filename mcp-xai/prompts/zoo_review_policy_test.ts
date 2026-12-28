@@ -171,7 +171,7 @@ Deno.test("protective history shares the snapshot reservation and is unavailable
     zooSnapshotUnitsRemainingForProtectiveHistory(plan);
   assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 2);
   assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 0);
-  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 6);
+  assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 4);
   // Where a snapshot unit remains, snapshot plus history execution stays
   // inside the snapshot reservation; where none remains, the query is
   // unavailable instead of borrowing from another reservation.
@@ -231,7 +231,7 @@ Deno.test("no enumerated evidence item smuggles compound operators", () => {
 Deno.test("budget accounting is per executed program, not per wrapper invocation", () => {
   // Unit totals are the sum of per-program costs, so a hypothetical
   // two-program pipeline costs two units even if wrapped in one shell call.
-  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 4);
+  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 6);
   assertEquals(
     zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
     ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items.reduce(

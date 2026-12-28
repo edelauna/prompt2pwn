@@ -381,6 +381,25 @@ export const ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN: ZooEvidencePlan = {
       unitCost: 1,
     },
     {
+      id: "pr-remote-local-head",
+      purpose: "Account for the local HEAD obtained before switching plans.",
+      program: "git",
+      args: ["rev-parse", "HEAD"],
+      captures: ["local HEAD SHA"],
+      unitCost: 1,
+      condition: "reuse the result if already collected; otherwise skip",
+    },
+    {
+      id: "pr-remote-local-merge-base-attempt",
+      purpose:
+        "Account for a local merge-base attempt that caused the plan switch.",
+      program: "git",
+      args: ["merge-base", "<base-sha>", "<head-sha>"],
+      captures: ["failed local verification, when attempted"],
+      unitCost: 1,
+      condition: "count an already executed attempt only; never rerun it",
+    },
+    {
       id: "pr-remote-merge-base",
       purpose:
         "Verify the merge base for the exact PR base and head SHAs via GitHub.",

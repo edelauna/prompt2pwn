@@ -150,6 +150,24 @@ Deno.test("PR mismatch and foreign repositories fail closed to the remote-only p
     workflow,
     "the verdict is **INCONCLUSIVE**",
   );
+  assertStringIncludes(
+    workflow,
+    "If local merge-base verification fails, switch to the remote-only plan",
+  );
+  assertStringIncludes(
+    workflow,
+    "local-only findings are diagnostic and must not affect the PR verdict",
+  );
+  assertStringIncludes(workflow, "Skip it on a dirty or remote-only PR review");
+  assertStringIncludes(workflow, "**Required checks.**");
+  assertStringIncludes(
+    workflow,
+    "parsed state for the exact snapshot SHA is FAIL",
+  );
+  assertStringIncludes(
+    workflow,
+    "non-required, and stale-SHA results never fail the review by themselves",
+  );
   // The rendered remote-only plan itself must appear in the workflow.
   assertStringIncludes(
     workflow,
@@ -394,7 +412,7 @@ Deno.test("protective-history collection is enumerated, budgeted, and resolved b
   );
   assertStringIncludes(
     semantic,
-    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 6",
+    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 4",
   );
   assertStringIncludes(
     semantic,

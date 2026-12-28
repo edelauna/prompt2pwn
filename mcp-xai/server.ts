@@ -1,3 +1,11 @@
+import {
+  consumePendingReviewPayload,
+  PENDING_REVIEW_PAYLOAD_ENDPOINT_PATH,
+  PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS,
+  PENDING_REVIEW_PAYLOAD_TOKEN_PATTERN,
+} from "./post_review_comments_payload_store.ts";
+import { registerPostReviewCommentsWorkflowTool } from "./post_review_comments_tool.ts";
+import { registerPreparePostReviewCommentsTool } from "./post_review_comments_prepare_tool.ts";
 import { registerParallelCodeReviewWorkflowTool } from "./parallel_code_review_tool.ts";
 import { registerZooCodeReviewWorkflowTool } from "./zoo_code_review_tool.ts";
 import { registerZooRuntimeInspectionTool } from "./zoo_runtime_inspection_tool.ts";
@@ -189,6 +197,9 @@ const mcpServer = new McpServer({
 registerParallelCodeReviewWorkflowTool(mcpServer);
 registerZooCodeReviewWorkflowTool(mcpServer);
 registerZooRuntimeInspectionTool(mcpServer);
+
+registerPostReviewCommentsWorkflowTool(mcpServer);
+registerPreparePostReviewCommentsTool(mcpServer);
 
 mcpServer.registerTool(
   "web_search",
@@ -493,17 +504,83 @@ for (const tool of sgTools) {
   });
 }
 
-const app = new Hono();
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-// Transport is stateless per-request; mcpServer is shared across all requests.
-app.all("/mcp", async (c: Context) => {
-  const transport = new StreamableHTTPTransport();
-  await mcpServer.connect(transport);
-  return transport.handleRequest(c);
-});
+/**
+ * Payload-consumption route for the installed pending-review mutation
+ * helper. The main listener binds 0.0.0.0 and Docker publishes it, so the
+ * helper (running on the host) cannot be given a container-loopback URL; a
+ * separate 127.0.0.1 listener inside the container would be unreachable from
+ * the host. Retrieval is therefore authorized by the opaque single-use token
+ * alone (bearer). That is the honest threat model: a staged payload is inert
+ * data with no credentials and no GitHub authority, so a live token only
+ * lets its holder read the staged comments once. Responses are generic and
+ * never echo staged content.
+ */
+function pendingReviewPayloadHandler(c: Context): Promise<Response> | Response {
+  if (c.req.method !== "POST") {
+    return c.text("method not allowed", 405);
+  }
+  const contentLength = Number(c.req.header("content-length") ?? "0");
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS
+  ) {
+    return c.text("request body too large", 413);
+  }
+  return c.req.text().then((body) => {
+    if (body.length > PENDING_REVIEW_PAYLOAD_MAX_REQUEST_BODY_CHARS) {
+      return c.text("request body too large", 413);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return c.text("bad request", 400);
+    }
+    if (
+      !isPlainObject(parsed) || Object.keys(parsed).length !== 1 ||
+      typeof parsed.token !== "string" ||
+      !PENDING_REVIEW_PAYLOAD_TOKEN_PATTERN.test(parsed.token)
+    ) {
+      return c.text("bad request", 400);
+    }
+    const document = consumePendingReviewPayload(parsed.token);
+    if (document === undefined) {
+      return c.text("unknown, spent, or expired token", 404);
+    }
+    return c.json({ document });
+  });
+}
 
-app.get("/mcp/health", (c: Context) => c.text("OK"));
+/**
+ * Builds the production HTTP app. Exported so integration tests exercise the
+ * real routing (MCP transport, health check, and the pending-review payload
+ * route) without binding ports.
+ */
+export function createApp(): Hono {
+  const app = new Hono();
 
-console.log(`Starting HTTP server on 0.0.0.0:${PORT}`);
-Deno.serve({ hostname: "0.0.0.0", port: parseInt(PORT) }, app.fetch);
-console.log(`xAI MCP server running on port ${PORT}`);
+  app.all("/mcp", async (c: Context) => {
+    const transport = new StreamableHTTPTransport();
+    await mcpServer.connect(transport);
+    return transport.handleRequest(c);
+  });
+
+  app.get("/mcp/health", (c: Context) => c.text("OK"));
+
+  app.all(PENDING_REVIEW_PAYLOAD_ENDPOINT_PATH, pendingReviewPayloadHandler);
+
+  return app;
+}
+
+// Long-running startup only happens when this module is the entry point.
+// Importing the module (e.g. from tests) must not bind ports or serve traffic.
+if (import.meta.main) {
+  console.log("Starting MCP server...");
+  console.log(`Starting HTTP server on 0.0.0.0:${PORT}`);
+  Deno.serve({ hostname: "0.0.0.0", port: parseInt(PORT) }, createApp().fetch);
+  console.log(`xAI MCP server running on port ${PORT}`);
+}

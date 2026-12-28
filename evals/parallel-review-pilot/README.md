@@ -1,6 +1,7 @@
 # Parallel review pilot
 
-Render both prompts from immutable commits without using the running MCP server. Pass full commit SHAs and use a new output directory.
+Render both prompts from immutable commits without using the running MCP server.
+Pass full commit SHAs and use a new output directory.
 
 ```sh
 deno run --cached-only --allow-read --allow-write --allow-run=git \
@@ -8,15 +9,33 @@ deno run --cached-only --allow-read --allow-write --allow-run=git \
   "$BASELINE_SHA" "$CANDIDATE_SHA" "$PR_URL_1" "$PR_URL_2" "$PR_URL_3"
 ```
 
-The manifest identifies each prompt by source revision and SHA-256. The renderer rejects any case with identical prompt text. It does not run a model, fetch PR data, or score findings.
+The manifest identifies each prompt by source revision and SHA-256. The renderer
+rejects any case with identical prompt text. It does not run a model, fetch PR
+data, or score findings.
 
 ## Before running trials
 
-- Freeze the exact base and head commits for each case and export the reviewable snapshot and diff. Include a clean case, a data-contract change, and a prompt change. Keep human review comments, later fixes, and the answer key outside the trial input.
-- Give each of the 12 trials a fresh environment and the same model, tools, and evidence. Ensure the environment cannot access shared Git metadata, previous findings, model memory, or remote PR comments, including through reviewer tasks. Verify these controls before running live trials.
-- Record the routing tags, reviewer and skeptic activity, and token totals for each run. Give the judge findings with anonymous IDs and keep the revision mapping outside the judge input.
-- Treat the pilot as a harness and cost check. For the larger run, aggregate paired results per PR before estimating uncertainty across PRs.
+- Freeze the exact base and head commits for each case and export the reviewable
+  snapshot and diff. Include a clean case, a data-contract change, and a prompt
+  change. Keep human review comments, later fixes, and the answer key outside
+  the trial input.
+- Give each of the 12 trials a fresh environment and the same model, tools, and
+  evidence. Ensure the environment cannot access shared Git metadata, previous
+  findings, model memory, or remote PR comments, including through reviewer
+  tasks. Verify these controls before running live trials.
+- Record the routing tags, reviewer and skeptic activity, and token totals for
+  each run. Give the judge findings with anonymous IDs and keep the revision
+  mapping outside the judge input.
+- Treat the pilot as a harness and cost check. For the larger run, aggregate
+  paired results per PR before estimating uncertainty across PRs.
 
-Evaluation design reference: [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
+Evaluation design reference:
+[Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
 
-[The pilot manifest](cases.json) pins the baseline and candidate revisions and three case comparisons. For each case, confirm that `git merge-base BASE HEAD` returns `BASE`, export the head tree with `git archive`, and capture the patch with `git diff --no-ext-diff --no-textconv --no-color --binary BASE HEAD`. The exporter workspace stays outside the trial environment. Pass each trial its case evidence and one prompt, and keep the manifest and judge materials outside the trial mount.
+[The pilot manifest](cases.json) pins the baseline and candidate revisions and
+three case comparisons. For each case, confirm that `git merge-base BASE HEAD`
+returns `BASE`, export the head tree with `git archive`, and capture the patch
+with `git diff --no-ext-diff --no-textconv --no-color --binary BASE HEAD`. The
+exporter workspace stays outside the trial environment. Pass each trial its case
+evidence and one prompt, and keep the manifest and judge materials outside the
+trial mount.

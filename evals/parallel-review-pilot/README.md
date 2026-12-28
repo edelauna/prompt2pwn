@@ -61,3 +61,8 @@ reviewer can read the case patch, cannot read `/pilot-config/settings.json`, and
 have no shell, web, or external MCP tools. Give each trial a unique local
 transcript path. The workflow uses the exported code and patch in place of its
 live Git, CI, and previous-review steps, so report this as an offline pilot.
+
+After a trial finishes, pass its transcript to `metrics.py` to extract token
+counts, reported list cost, tool calls, and delegation descriptions without
+printing findings. The token totals use Claude's per-model usage so they include
+delegated calls. Prepare a separate findings-only packet for the blind judge.

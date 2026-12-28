@@ -14,7 +14,14 @@ function buildClaudeMcpConfig() {
       playwright: {
         type: "stdio",
         command: "npx",
-        args: ["-y", "@playwright/mcp", "--ignore-https-errors"],
+        args: [
+          "-y",
+          "@playwright/mcp",
+          "--isolated",
+          "--ignore-https-errors",
+          "--executable-path",
+          "/home/goose/.local/bin/playwright-chromium",
+        ],
         env: {},
         timeout: 120,
       },

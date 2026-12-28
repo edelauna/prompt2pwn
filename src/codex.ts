@@ -129,7 +129,10 @@ export async function syncCodexConfigVolume(volumeName: string, image: string) {
       "npx",
       "-y",
       "@playwright/mcp",
+      "--isolated",
       "--ignore-https-errors",
+      "--executable-path",
+      "/home/goose/.local/bin/playwright-chromium",
     ],
   ] as const;
 

@@ -39,3 +39,25 @@ with `git diff --no-ext-diff --no-textconv --no-color --binary BASE HEAD`. The
 exporter workspace stays outside the trial environment. Pass each trial its case
 evidence and one prompt, and keep the manifest and judge materials outside the
 trial mount.
+
+## Run one trial
+
+`run_trial.py` needs Python 3.12+, Docker, a local `node:22-bookworm` image, and
+a Claude Code executable that runs in that image. Use an already authorized
+Claude OAuth file with the same UID as the container user. The file is mounted
+read-only and the model's file tools deny reads under its mount directory. Never
+place the OAuth file inside the exported case.
+
+```sh
+python3 evals/parallel-review-pilot/run_trial.py \
+  --archive "$CASE_ARCHIVE" --patch "$CASE_PATCH" --prompt "$RENDERED_PROMPT" \
+  --claude "$CLAUDE_EXECUTABLE" --auth-file "$CLAUDE_AUTH_FILE" \
+  --model claude-sonnet-5-6 --output "$PRIVATE_TRANSCRIPT"
+```
+
+Add `--prepare-only` to validate extraction without invoking Docker or Claude.
+Run an isolation probe before the pilot. Check that the parent and delegated
+reviewer can read the case patch, cannot read `/pilot-config/settings.json`, and
+have no shell, web, or external MCP tools. Give each trial a unique local
+transcript path. The workflow uses the exported code and patch in place of its
+live Git, CI, and previous-review steps, so report this as an offline pilot.

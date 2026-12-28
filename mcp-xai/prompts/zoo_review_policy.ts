@@ -1150,20 +1150,30 @@ export interface ZooVerdictDecisionInput {
   evidenceSupportsDecision: boolean;
   /** Risk-based escalation criteria are met (judgment insufficient). */
   materialUncertainty: boolean;
+  /** An explicit current required-check failure observed for the captured
+   * exact snapshot SHA (requiredness established from the repository's own
+   * discovered CI configuration or from check evidence that marks the check
+   * required). Cancelled, skipped, neutral, pending, superseded,
+   * non-required, and stale-SHA signals never set this. */
+  requiredCheckFailedAtSnapshotSha?: boolean;
 }
 
 /** Decides the single review verdict. Precedence: evidence sufficiency,
- * then escalation, then findings/gaps, then validation, then pass. A pass
- * requires zero actionable findings and no material coverage gaps; a
- * successful validation never overrides semantic findings. */
+ * then a deterministic targeted-validation failure, then escalation, then
+ * findings/gaps, then an explicit current required-check failure tied to the
+ * captured exact SHA, then pass. A pass requires zero actionable findings
+ * and no material coverage gaps; a successful validation never overrides
+ * semantic findings. */
 export function decideZooReviewVerdict(
   input: ZooVerdictDecisionInput,
 ): ZooReviewVerdict {
   if (!input.evidenceSupportsDecision) return "INCONCLUSIVE";
+  if (input.validationRan && !input.validationPassed) return "FAIL";
   if (input.materialUncertainty) return "ESCALATE";
   if (input.actionableFindings > 0 || input.materialCoverageGaps > 0) {
     return "FAIL";
   }
+  if (input.requiredCheckFailedAtSnapshotSha) return "FAIL";
   if (input.validationRan && input.validationPassed) return "VALIDATED PASS";
   return "REVIEW-ONLY PASS";
 }

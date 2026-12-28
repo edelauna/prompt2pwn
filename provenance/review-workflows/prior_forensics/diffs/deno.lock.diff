@@ -1,0 +1,20 @@
+--- /tmp/prompt2pwn-forensics/app/deno.lock	2026-09-18 13:50:34.000000000 +0000
++++ deno.lock	2026-10-15 07:28:01.088624838 +0000
+@@ -8,6 +8,7 @@
+     "jsr:@std/internal@^1.0.12": "1.0.12",
+     "npm:@modelcontextprotocol/sdk@1": "1.26.0_zod@3.25.76_hono@4.11.9_ajv@8.17.1_express@5.2.1",
+     "npm:@modelcontextprotocol/sdk@^1.17.4": "1.26.0_zod@3.25.76_hono@4.11.9_ajv@8.17.1_express@5.2.1",
++    "npm:gpt-tokenizer@*": "4.0.0",
+     "npm:zod@*": "3.25.76"
+   },
+   "jsr": {
+@@ -284,6 +285,9 @@
+     "gopd@1.2.0": {
+       "integrity": "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg=="
+     },
++    "gpt-tokenizer@4.0.0": {
++      "integrity": "sha512-YAWIyzvuVUHEfW7tFfFAxH8qQb+Q3RU9nYOTy7skMNX5qzU6Q8jxTHZLyO56ug1vYvCR7wndzpd3jwD86/mhjQ=="
++    },
+     "has-symbols@1.1.0": {
+       "integrity": "sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ=="
+     },

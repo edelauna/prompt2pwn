@@ -1,0 +1,282 @@
+--- /tmp/prompt2pwn-forensics/app/prompts/parallel_code_review_zoo_test.ts	2026-09-18 13:50:33.000000000 +0000
++++ prompts/parallel_code_review_zoo_test.ts	2026-10-15 07:27:59.098455983 +0000
+@@ -8,6 +8,7 @@
+   buildZooParallelCodeReviewWorkflow,
+   MAX_GOAL_LENGTH,
+   MAX_TARGET_LENGTH,
++  PARALLEL_CODE_REVIEWERS,
+   ParallelCodeReviewInputError,
+ } from "./parallel_code_review.ts";
+ 
+@@ -28,6 +29,10 @@
+   return value.slice(startIndex, endIndex);
+ }
+ 
++function countOccurrences(value: string, needle: string): number {
++  return value.split(needle).length - 1;
++}
++
+ function bashBlocks(workflow: string): string[] {
+   const blocks: string[] = [];
+   const re = /```bash\n([\s\S]*?)```/g;
+@@ -316,6 +321,112 @@
+   );
+ });
+ 
++Deno.test("Zoo workflow renders the changed-data brief once with sequential-only propagation", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  assertEquals(
++    countOccurrences(
++      workflow,
++      "### 1.5i — Changed-data producer-consumer contract brief",
++    ),
++    1,
++  );
++  assertEquals(countOccurrences(workflow, "changed-data contract brief"), 4);
++
++  const step3 = section(
++    workflow,
++    "## Step 3: Delegate selected reviewers sequentially",
++    "## Step 3.5:",
++  );
++  assertStringIncludes(
++    step3,
++    "the changed-data contract brief goes verbatim only to correctness-contract, test-quality, and, when it fires, mutation-resistance",
++  );
++
++  const framing = section(workflow, "## Step 3.5:", "\n---\n");
++  assertFalse(framing.includes("changed-data"));
++
++  const skeptic = section(
++    workflow,
++    "## Step 4: Skeptic validation pass",
++    "## Step 5:",
++  );
++  assertStringIncludes(
++    skeptic,
++    "also pass the Step 1.5i changed-data contract brief verbatim",
++  );
++
++  const critic = section(workflow, "## Step 5.5:", "## Step 6:");
++  assertStringIncludes(
++    critic,
++    "The Step 1.5i changed-data contract brief when \`changed-data-contract\` is tagged",
++  );
++});
++
++Deno.test("Zoo adaptation covers the changed-data brief and keeps affected completion contracts", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  const brief = section(
++    workflow,
++    "### 1.5i — Changed-data producer-consumer contract brief",
++    "## Step 2: Confirm reviewer set",
++  );
++  assertFalse(brief.includes("`Read`"));
++  assertFalse(brief.includes("`Grep`"));
++  assertFalse(brief.includes("`Agent`"));
++  assertFalse(brief.includes("subagent"));
++  assertFalse(brief.includes("Launch reviewers in parallel"));
++
++  for (
++    const [start, end] of [
++      ["## Step 4:", "## Step 5:"],
++      ["## Step 5.5:", "## Step 6:"],
++    ] as const
++  ) {
++    const slice = section(workflow, start, end);
++    for (const clause of COMPLETION_CONTRACT_CLAUSES) {
++      assertStringIncludes(slice, clause);
++    }
++  }
++});
++
++Deno.test("Zoo changed-data tasks keep sequential new_task semantics", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  const step3 = section(
++    workflow,
++    "## Step 3: Delegate selected reviewers sequentially",
++    "## Step 3.5:",
++  );
++  assertStringIncludes(step3, "in routing-table order");
++  assertStringIncludes(
++    step3,
++    "Never request multiple new tasks in one message",
++  );
++  assertStringIncludes(step3, "Wait for the task result and record it");
++});
++
++Deno.test("Zoo workflow keeps changed-data guidance free of historical provider terms", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  const historicalTerms = [
++    "claude-2",
++    "claude-3",
++    "claude-opus",
++    "claude-sonnet",
++    "gpt-3.5",
++    "gpt-4",
++    "gpt-5",
++    "o1-preview",
++    "gemini-1",
++    "gemini-2",
++    "llama-2",
++    "llama-3",
++  ];
++  for (const historical of historicalTerms) {
++    assertFalse(
++      workflow.includes(historical),
++      `Historical provider term present: ${historical}`,
++    );
++  }
++});
++
+ Deno.test("Zoo goal JSON escapes Unicode line/paragraph separators and stays JSON-exact", () => {
+   const goal = "alpha\u2028beta\u2029gamma\u0085delta";
+   const workflow = buildZooParallelCodeReviewWorkflow({ goal });
+@@ -342,3 +453,147 @@
+     "Invalid goal",
+   );
+ });
++
++// Construction checks of the rendered Zoo workflow for the triggered
++// prompt-change checklist; these verify prompt content and routing, never
++// model behavior.
++
++Deno.test("Zoo workflow renders the triggered prompt-change checklist and routes it sequentially", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  assertEquals(
++    countOccurrences(workflow, "### 1.5j — Triggered prompt-change checklist"),
++    1,
++  );
++  const brief = section(
++    workflow,
++    "### 1.5j — Triggered prompt-change checklist",
++    "## Step 2: Confirm reviewer set",
++  );
++  for (
++    const row of [
++      "| Claim |",
++      "| Path |",
++      "| Evidence |",
++      "| Gate |",
++      "| Cost |",
++    ]
++  ) {
++    assertStringIncludes(brief, row);
++  }
++  assertStringIncludes(brief, "Do not duplicate changed-data rows");
++  assertStringIncludes(
++    brief,
++    "only the applicable rows and their source locations",
++  );
++  assertStringIncludes(brief, "construction/delivery");
++  assertStringIncludes(brief, "mistake/accounting");
++
++  const routing = section(
++    workflow,
++    "### 1.5b — Reviewer routing table",
++    "Produce this routing table",
++  );
++  assertStringIncludes(
++    routing,
++    "| correctness-contract | \`correctness-contract\` is tagged, OR \`changed-data-contract\` is tagged, OR \`prompt-behavior\` is tagged",
++  );
++  assertStringIncludes(
++    routing,
++    "| test-quality | \`changed-data-contract\` tagged, OR \`prompt-behavior\` tagged",
++  );
++
++  const step3 = section(
++    workflow,
++    "## Step 3: Delegate selected reviewers sequentially",
++    "## Step 3.5:",
++  );
++  assertStringIncludes(
++    step3,
++    "Step 1.5j checklist rows go only to correctness-contract and test-quality",
++  );
++  assertStringIncludes(step3, "navigation, not proof");
++});
++
++Deno.test("Zoo workflow carries prompt-change skeptic rejections, critic dispositions, and report fields", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  const skeptic = section(workflow, "## Step 4:", "## Step 5:");
++  assertStringIncludes(skeptic, "**Wording-as-compliance evidence**");
++  assertStringIncludes(
++    skeptic,
++    "**Unsupported intermediate-failure-to-mistake claim**",
++  );
++  assertStringIncludes(skeptic, "**Skip condition (narrow):**");
++  assertStringIncludes(
++    skeptic,
++    "The Step 5.5 completeness critic always runs, including when this pass was skipped",
++  );
++
++  const critic = section(workflow, "## Step 5.5:", "## Step 6:");
++  assertStringIncludes(critic, "**Prompt-change coverage**");
++  assertStringIncludes(critic, "No blanket empirical gate applies");
++
++  const audit = section(
++    workflow,
++    "## Audit trail",
++    "Omit empty severity sections",
++  );
++  assertStringIncludes(audit, "**Prompt-change dispositions:**");
++});
++
++Deno.test("Zoo workflow keeps prompt-behavior duties distinct after adaptation", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  const correctness = section(
++    workflow,
++    "### correctness-contract",
++    "### security-privacy",
++  );
++  assertStringIncludes(correctness, "runtime recovery and final accounting");
++
++  const testQuality = section(
++    workflow,
++    "### test-quality",
++    "### documentation",
++  );
++  assertStringIncludes(
++    testQuality,
++    "evidence level and harness for every triggered checklist item",
++  );
++
++  const performance = section(
++    workflow,
++    "### performance",
++    "### test-quality",
++  );
++  assertStringIncludes(performance, "net total-task cost");
++  assertStringIncludes(performance, "exact prefix reuse and measured usage");
++
++  const llmSecurity = section(
++    workflow,
++    "### llm-security",
++    "### history-regression",
++  );
++  assertStringIncludes(
++    llmSecurity,
++    "keeps full responsibility for trust and control risks",
++  );
++});
++
++Deno.test("Zoo workflow keeps rationale out and the routing manifest reviewer-complete after compaction", () => {
++  const workflow = buildZooParallelCodeReviewWorkflow();
++  // Explanatory rationale moved to docs; the executable workflow ends with
++  // the Guardrails section.
++  assertFalse(workflow.includes("## Best-practice rationale"));
++  assertFalse(workflow.includes("## Token-minimization rationale"));
++  assertStringIncludes(workflow, "## Guardrails");
++  // The routing manifest still defines the exact reviewer set: the compacted
++  // fill-in instruction covers every catalog reviewer in table order.
++  const routing = section(
++    workflow,
++    "### 1.5b — Reviewer routing table",
++    "Also record, as part of the routing manifest:",
++  );
++  assertStringIncludes(routing, "one row per reviewer above");
++  for (const reviewer of PARALLEL_CODE_REVIEWERS) {
++    assertStringIncludes(routing, reviewer);
++  }
++});

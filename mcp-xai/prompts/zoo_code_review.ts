@@ -253,6 +253,7 @@ Synthesize from what the evidence shows, never from the final conclusions alone:
 - ${ZOO_CI_SYNTHESIS_POLICY.inspectFirst} A green exact-SHA conclusion cannot erase any of: ${
     ZOO_CI_SYNTHESIS_POLICY.greenCannotErase.join(", ")
   }.
+- **Required checks.** Requiredness comes only from the repository's own discovered CI configuration or from check evidence that explicitly marks the check required. A check established as required whose parsed state for the exact snapshot SHA is FAIL is a concrete actionable finding and forces verdict **FAIL**. Cancelled, skipped, neutral, pending, superseded, non-required, and stale-SHA results never fail the review by themselves; record them as current, stale, pending, or unavailable evidence.
 - **Mutation classes.** Killed: supporting only. Timeout: supporting when isolated; concentrated timeout evidence (more than ${ZOO_MUTATION_TIMEOUT_CONCENTRATION.absoluteLimit} timeouts, or more than ${ZOO_MUTATION_TIMEOUT_CONCENTRATION.rateLimitPercent} percent of reported mutants when the artifact reports at least ${ZOO_MUTATION_TIMEOUT_CONCENTRATION.minDenominatorForRate}) is inconclusive. Survived: a finding when relevant to the changed behavior and not an equivalent mutant. No-coverage: a coverage finding for changed executable behavior. Ignored: inspect the bounded exclusion reason when relevant; never count as success. No mutants: neutral. Advisory incomplete runs or generation failures: a coverage gap, never an automatic code failure. Missing artifact or summary: unavailable, never failure.
 - **Lifecycle/model-check classes.** Classify every formal claim as one of: ${
     ZOO_LIFECYCLE_WITNESS_CLASSES.join(", ")
@@ -291,7 +292,7 @@ A direct extension activation/command smoke may be that one validation only when
 Choose exactly one verdict:
 - **REVIEW-ONLY PASS** — the semantic review completed with zero actionable findings and no material coverage gaps, and execution would add no useful evidence, or exact-snapshot evidence is sufficient. It never means no review happened.
 - **VALIDATED PASS** — the semantic review (zero actionable findings, no material coverage gaps) plus one targeted local validation both succeeded.
-- **FAIL** — a deterministic validation failure, or one or more concrete actionable findings or material coverage gaps that should be fixed.
+- **FAIL** — a deterministic validation failure, an explicit current required-check failure tied to the captured exact snapshot SHA, or one or more concrete actionable findings or material coverage gaps that should be fixed. Cancelled, skipped, neutral, superseded, and non-required checks never fail the review by themselves.
 - **INCONCLUSIVE** — the snapshot or evidence could not support a decision (for example a dirty tree with an unverifiable fingerprint, missing evidence, and no isolatable validation).
 - **ESCALATE** — material uncertainty matching the escalation criteria below.
 

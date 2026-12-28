@@ -1359,3 +1359,69 @@ Deno.test("the shared render states the checklist, stages, and every evidence ru
   assertStringIncludes(rendered, "Never invent measurements");
   assertStringIncludes(rendered, "total task metrics");
 });
+
+Deno.test("a deterministic targeted-validation failure is FAIL, not a pass", () => {
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({ validationRan: true, validationPassed: false }),
+    ),
+    "FAIL",
+  );
+  // The deterministic failure precedes escalation: a failed validation is
+  // FAIL even when escalation criteria are also met.
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({
+        validationRan: true,
+        validationPassed: false,
+        materialUncertainty: true,
+      }),
+    ),
+    "FAIL",
+  );
+  // Without a run, the same input keeps the review-only verdict.
+  assertEquals(
+    decideZooReviewVerdict(baseDecision({ validationPassed: false })),
+    "REVIEW-ONLY PASS",
+  );
+});
+
+Deno.test("an explicit current required-check failure at the captured exact SHA fails, and only that", () => {
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({ requiredCheckFailedAtSnapshotSha: true }),
+    ),
+    "FAIL",
+  );
+  // Evidence insufficiency still wins: an unreadable snapshot stays
+  // INCONCLUSIVE even with the failure signal.
+  assertEquals(
+    decideZooReviewVerdict(
+      baseDecision({
+        requiredCheckFailedAtSnapshotSha: true,
+        evidenceSupportsDecision: false,
+      }),
+    ),
+    "INCONCLUSIVE",
+  );
+  // The flag absent never fails the review by itself.
+  assertEquals(
+    decideZooReviewVerdict(baseDecision()),
+    "REVIEW-ONLY PASS",
+  );
+});
+
+Deno.test("each PR REST evidence call is scoped to the target repository", () => {
+  for (
+    const plan of [
+      ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN,
+      ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN,
+    ]
+  ) {
+    for (const item of plan.items.filter(({ program }) => program === "gh")) {
+      if (item.args[0] === "repo" && item.args[1] === "view") continue;
+      assertEquals(item.args.slice(0, 3), ["api", "--hostname", "github.com"]);
+      assertStringIncludes(item.args[3], "repos/<owner>/<repo>/");
+    }
+  }
+});

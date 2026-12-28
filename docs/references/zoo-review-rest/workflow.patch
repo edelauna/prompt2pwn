@@ -1,0 +1,399 @@
+--- a/mcp-xai/prompts/zoo_code_review.ts
++++ b/mcp-xai/prompts/zoo_code_review.ts
+@@ -128,21 +128,29 @@
+   return `### PR identity, comparison base, and exact-SHA evidence gate
+ 
+ - PR identity: **${slug}** (${pr.canonicalUrl}).
+-- Evidence item \`pr-view\` resolves, from the GitHub API, the PR's \`baseRefOid\` and \`headRefOid\` plus its head repository identity; \`pr-repo-identity\` resolves the authenticated repository identity of this workspace.
+-- **Comparison base (defined separately):** the PR's \`baseRefOid\` exactly as returned by \`pr-view\`. It is recorded on its own and is never called a merge-base; no local merge-base is computed for PR review.
+-- **Before any local file is used as review evidence**, verify both facts, not either: the authenticated repository identity equals the PR repository, and the local HEAD SHA equals \`headRefOid\` exactly. Both true → the exact-match plan; anything else (dirty mismatched HEAD, cross-repository/foreign PR, unavailable API) → the remote-only plan.
+-- **Exact match:** local files, \`pr-diff\`, and the staged/unstaged patches describe the same snapshot. Remote CI and CodeRabbit results are current evidence for this snapshot **only on that exact SHA match**; any mismatch makes them stale hints, not pass evidence.
+-- **Mismatch or foreign repository:** do **not** review unrelated local code, and never checkout, stash, or clone to obtain the PR tree. The remote-only plan's \`pr-remote-diff\` (\`gh pr diff <number>\`) is the single bounded read-only remote evidence operation retrieving the complete changed-file patch, including deleted preimages; it substitutes for local file contents. Changed content not recoverable from that patch is a coverage gap, and if the patch cannot support the semantic review the verdict is **INCONCLUSIVE**.
++- Run evidence item \`pr-view\` first. Use the REST endpoint for this PR. Record the returned base repository, base ref, base SHA, head SHA, and head repository. Verify the returned PR number and base repository against the requested PR.
++- **Before any local file is used as review evidence**, verify that the authenticated workspace repository matches the PR base and head repositories and that local HEAD equals the returned head SHA exactly. Use the exact-match plan only when all checks pass. On a local mismatch or fork, use the remote-only plan and reuse the metadata already collected.
++- Compute the merge base from the returned base and head SHAs. Record all three SHAs. Never substitute a local base branch tip for the PR base SHA. If either SHA is missing or invalid, the PR identity cannot be verified, or the merge base cannot be verified, the verdict is **INCONCLUSIVE**.
++- **Exact match:** review the committed diff from the verified merge base to the verified head. List staged, unstaged, and untracked changes separately as local-only. Remote CI and CodeRabbit results apply only on that exact SHA match with the committed head.
++- **Mismatch or foreign repository:** do **not** review unrelated local code, and never checkout, stash, or clone to obtain the PR tree. Use the verified remote merge base and PR head with \`pr-remote-diff\`, the single bounded read-only remote evidence operation for patch content. If the patch cannot support the semantic review, the verdict is **INCONCLUSIVE**.
+ 
+ ${renderZooEvidenceBudget(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN)}
+ 
+ Exact-match plan:
+ 
+-${renderZooEvidencePlan(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN)}
++${
++    renderZooEvidencePlan(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN)
++      .replaceAll("<owner>/<repo>", `${pr.owner}/${pr.repo}`)
++      .replaceAll("<number>", pr.number)
++  }
+ 
+ Remote-only plan (mismatch, foreign repository, or unverifiable local state):
+ 
+-${renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN)}
++${
++    renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN)
++      .replaceAll("<owner>/<repo>", `${pr.owner}/${pr.repo}`)
++      .replaceAll("<number>", pr.number)
++  }
+ 
+ ### Dirty-snapshot fingerprint
+ 
+@@ -160,7 +168,7 @@
+ 
+ function effectiveDiffSection(isPr: boolean): string {
+   if (isPr) {
+-    return `Inspect the effective diff assembled from the collected plan output: the complete PR patch (item \`pr-diff\`, with deleted-file preimages as patch text), the staged patch (\`pr-staged-patch\`), the unstaged patch (\`pr-unstaged-patch\`), and every relevant untracked file from the porcelain inventory (\`pr-untracked-hashes\`). In the remote-only mode, the effective diff is exactly the \`pr-remote-diff\` patch; local files are not review evidence. Deleted-file preimages are represented inside the collected patch text — never re-execute commands for them; if preimage content beyond the hunk context is needed for a safety-relevant judgment and the budget is exhausted, record the gap and escalate. Produce a diff-sanity statement: file count, +/− totals, and whether the changed scope matches the stated intent. All further inspection uses local file reading and repository search tools (exact match only) plus the already-collected evidence — no extra executions.`;
++    return `Review the committed diff from the verified merge base to the verified PR head (item \`pr-diff\`, with deleted-file preimages as patch text). List local-only changes separately: the staged patch (\`pr-staged-patch\`), the unstaged patch (\`pr-unstaged-patch\`), and every relevant untracked file from the porcelain inventory (\`pr-untracked-hashes\`). In the remote-only mode, the effective diff is exactly the \`pr-remote-diff\` patch; local files are not review evidence. Deleted-file preimages are represented inside the collected patch text — never re-execute commands for them; if preimage content beyond the hunk context is needed for a safety-relevant judgment and the budget is exhausted, record the gap and escalate. Produce a diff-sanity statement: file count, +/− totals, and whether the changed scope matches the stated intent. All further inspection uses local file reading and repository search tools (exact match only) plus the already-collected evidence — no extra executions.`;
+   }
+   return `Inspect the effective diff assembled from the collected plan output: the committed patch over \`<merge-base>..HEAD\` (\`branch-committed-patch\`), the staged patch (\`branch-staged-patch\`), the unstaged patch (\`branch-unstaged-patch\`), and every relevant untracked file from the porcelain inventory (\`branch-untracked-hashes\`). Deleted-file preimages are represented inside the collected patch text and the stage-boundary patches — never re-execute commands for them; if preimage content beyond the hunk context is needed for a safety-relevant judgment and the budget is exhausted, record the gap and escalate. A relevant untracked file that cannot be read and hash-verified fails the snapshot closed (INCONCLUSIVE). Produce a diff-sanity statement: file count, +/− totals, and whether the changed scope matches the stated intent. All further inspection uses local file reading and repository search tools plus the already-collected evidence — no extra executions.`;
+ }
+--- a/mcp-xai/prompts/zoo_review_policy.ts
++++ b/mcp-xai/prompts/zoo_review_policy.ts
+@@ -35,7 +35,7 @@
+    * The shared protective-history allowance comes out of this reservation:
+    * the one conditional protective-history query (`git log -S`) runs only
+    * while at least one reserved snapshot unit remains unspent. */
+-  snapshot: 9,
++  snapshot: 10,
+   /** CI evidence synthesis: at most two API/program operations. */
+   ciSynthesis: 2,
+   /** Conditional read-only runtime introspection: one helper call. */
+@@ -242,9 +242,40 @@
+ 
+ /** PR targets, exact-match path: the local repository identity and HEAD match
+  * the PR repository and head SHA, so local files may be used as evidence. */
++/** jq projection for the portable REST PR metadata request. */
++export const ZOO_PR_REST_METADATA_JQ =
++  "{number: .number, url: .html_url, baseRepo: .base.repo.full_name, baseRef: .base.ref, baseSha: .base.sha, headSha: .head.sha, headRepo: .head.repo.full_name}";
++
++/** Exact argument vector of the portable REST PR metadata request. The
++ * endpoint placeholder is substituted with the verified owner/repo/number. */
++export const ZOO_PR_REST_METADATA_ARGS = [
++  "api",
++  "--hostname",
++  "github.com",
++  "repos/<owner>/<repo>/pulls/<number>",
++  "--jq",
++  ZOO_PR_REST_METADATA_JQ,
++] as const;
++
++const PR_METADATA_EVIDENCE: ZooEvidenceItem = {
++  id: "pr-view",
++  purpose: "Resolve PR metadata through the read-only GitHub REST API.",
++  program: "gh",
++  args: ZOO_PR_REST_METADATA_ARGS,
++  captures: [
++    "PR base repository and ref",
++    "PR base SHA (baseSha)",
++    "PR head SHA (headSha)",
++    "PR head repository identity",
++    "PR number and URL",
++  ],
++  unitCost: 1,
++};
++
+ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
+   mode: "pr-exact-match",
+   items: [
++    PR_METADATA_EVIDENCE,
+     {
+       id: "pr-repo-identity",
+       purpose:
+@@ -263,24 +294,13 @@
+       unitCost: 1,
+     },
+     {
+-      id: "pr-view",
+-      purpose:
+-        "Resolve the PR's comparison base (baseRefOid), head SHA (headRefOid), head repository identity, and URL from the GitHub API.",
+-      program: "gh",
+-      args: [
+-        "pr",
+-        "view",
+-        "<number>",
+-        "--json",
+-        "baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,url",
+-      ],
+-      captures: [
+-        "PR base SHA (baseRefOid, the comparison base)",
+-        "PR head SHA (headRefOid)",
+-        "PR head repository identity",
+-        "PR URL",
+-      ],
+-      unitCost: 1,
++      id: "pr-merge-base",
++      purpose: "Compute the merge base from the two exact PR SHAs.",
++      program: "git",
++      args: ["merge-base", "<base-sha>", "<head-sha>"],
++      captures: ["verified PR merge-base SHA"],
++      unitCost: 1,
++      condition: "after repository and local HEAD verification succeeds",
+     },
+     {
+       id: "pr-status",
+@@ -294,9 +314,9 @@
+     {
+       id: "pr-diff",
+       purpose:
+-        "Capture the complete PR patch from the GitHub API, including deleted-file preimages as patch text.",
+-      program: "gh",
+-      args: ["pr", "diff", "<number>"],
++        "Capture the committed diff from the verified merge base to the verified PR head, including deleted-file preimages as patch text.",
++      program: "git",
++      args: ["diff", "<merge-base>..<head-sha>"],
+       captures: ["full PR patch bytes", "deleted preimages as patch text"],
+       unitCost: 1,
+     },
+@@ -350,6 +370,7 @@
+ export const ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN: ZooEvidencePlan = {
+   mode: "pr-remote-only",
+   items: [
++    { ...PR_METADATA_EVIDENCE, id: "pr-remote-view" },
+     {
+       id: "pr-remote-repo-identity",
+       purpose:
+@@ -360,23 +381,19 @@
+       unitCost: 1,
+     },
+     {
+-      id: "pr-remote-view",
+-      purpose:
+-        "Resolve the PR's base/head SHAs, head repository identity, and URL from the GitHub API to establish the exact mismatch.",
++      id: "pr-remote-merge-base",
++      purpose:
++        "Verify the merge base for the exact PR base and head SHAs via GitHub.",
+       program: "gh",
+       args: [
+-        "pr",
+-        "view",
+-        "<number>",
+-        "--json",
+-        "baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,url",
+-      ],
+-      captures: [
+-        "PR base SHA (baseRefOid, the comparison base)",
+-        "PR head SHA (headRefOid)",
+-        "PR head repository identity",
+-        "PR URL",
+-      ],
++        "api",
++        "--hostname",
++        "github.com",
++        "repos/<owner>/<repo>/compare/<base-sha>...<head-sha>",
++        "--jq",
++        ".merge_base_commit.sha",
++      ],
++      captures: ["verified PR merge-base SHA"],
+       unitCost: 1,
+     },
+     {
+@@ -384,7 +401,14 @@
+       purpose:
+         "Retrieve the complete PR patch in the single bounded remote evidence operation; it substitutes for local file contents.",
+       program: "gh",
+-      args: ["pr", "diff", "<number>"],
++      args: [
++        "api",
++        "--hostname",
++        "github.com",
++        "repos/<owner>/<repo>/compare/<merge-base>...<head-sha>",
++        "-H",
++        "Accept: application/vnd.github.diff",
++      ],
+       captures: [
+         "full PR patch bytes",
+         "changed-file contents reachable from the patch",
+@@ -598,21 +622,6 @@
+   }
+   return input.artifactHeadSha === input.snapshotHeadSha ? "current" : "stale";
+ }
+-
+-/** jq projection for the portable REST PR metadata request. */
+-export const ZOO_PR_REST_METADATA_JQ =
+-  "{number: .number, url: .html_url, baseRepo: .base.repo.full_name, baseSha: .base.sha, headSha: .head.sha, headRepo: .head.repo.full_name}";
+-
+-/** Exact argument vector of the portable REST PR metadata request. The
+- * endpoint placeholder is substituted with the verified owner/repo/number. */
+-export const ZOO_PR_REST_METADATA_ARGS = [
+-  "api",
+-  "--hostname",
+-  "github.com",
+-  "repos/<owner>/<repo>/pulls/<number>",
+-  "--jq",
+-  ZOO_PR_REST_METADATA_JQ,
+-] as const;
+ 
+ export interface ZooPrRestMetadata {
+   number: number;
+@@ -1167,7 +1176,10 @@
+  * exact command, purpose, captured data, and unit cost. */
+ export function renderZooEvidencePlan(plan: ZooEvidencePlan): string {
+   return plan.items.map((item, index) => {
+-    const command = `${item.program} ${item.args.join(" ")}`;
++    const args = item.args.map((arg) =>
++      /[\s<>]/.test(arg) && item.args[0] === "api" ? `'${arg}'` : arg
++    );
++    const command = `${item.program} ${args.join(" ")}`;
+     const condition = item.condition ? ` Only: ${item.condition}.` : "";
+     return `${
+       index + 1
+--- a/mcp-xai/prompts/zoo_code_review_test.ts
++++ b/mcp-xai/prompts/zoo_code_review_test.ts
+@@ -113,21 +113,20 @@
+   }
+ });
+ 
+-Deno.test("PR mode defines the comparison base separately from the head and never a merge-base", () => {
++Deno.test("PR mode uses REST metadata and reviews the verified merge-base-to-head diff", () => {
+   const workflow = buildZooCodeReviewWorkflow({
+     target: "https://github.com/example/project/pull/42",
+   });
+-  assertStringIncludes(workflow, "**Comparison base (defined separately):**");
+-  assertStringIncludes(workflow, "`baseRefOid`");
+-  assertStringIncludes(
+-    workflow,
+-    "is never called a merge-base; no local merge-base is computed for PR review",
+-  );
+-  assertStringIncludes(workflow, "`headRefOid`");
+-  assertStringIncludes(
+-    workflow,
+-    "resolves the authenticated repository identity of this workspace",
+-  );
++  assertStringIncludes(
++    workflow,
++    "gh api --hostname github.com 'repos/example/project/pulls/42'",
++  );
++  assertFalse(workflow.includes("baseRefOid"));
++  assertStringIncludes(workflow, "`git merge-base <base-sha> <head-sha>`");
++  assertStringIncludes(workflow, "`git diff <merge-base>..<head-sha>`");
++  assertStringIncludes(workflow, "Never substitute a local base branch tip");
++  assertStringIncludes(workflow, "List local-only changes separately");
++  assertStringIncludes(workflow, "the verdict is **INCONCLUSIVE**");
+   // Verification of both repo identity and head happens before local use.
+   assertStringIncludes(
+     workflow,
+@@ -142,7 +141,7 @@
+   assertStringIncludes(workflow, "Remote-only plan");
+   assertStringIncludes(workflow, "do **not** review unrelated local code");
+   assertStringIncludes(workflow, "never checkout, stash, or clone");
+-  assertStringIncludes(workflow, "`gh pr diff <number>`");
++  assertStringIncludes(workflow, "compare/<merge-base>...<head-sha>");
+   assertStringIncludes(
+     workflow,
+     "single bounded read-only remote evidence operation",
+@@ -154,7 +153,9 @@
+   // The rendered remote-only plan itself must appear in the workflow.
+   assertStringIncludes(
+     workflow,
+-    renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
++    renderZooEvidencePlan(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN)
++      .replaceAll("<owner>/<repo>", "example/project")
++      .replaceAll("<number>", "42"),
+   );
+ });
+ 
+@@ -292,7 +293,7 @@
+   assertStringIncludes(workflow, "hard-partitioned");
+   assertStringIncludes(
+     workflow,
+-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
++    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
+   );
+   // Unspent reservations never transfer between phases.
+   assertStringIncludes(workflow, "Unspent reservation units never transfer");
+@@ -331,7 +332,7 @@
+ 
+ Deno.test("the authoritative budget table agrees exactly across branch and PR variants", () => {
+   const partition =
+-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation";
++    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation";
+   const ceiling = `of at most ${MAX_ZOO_REVIEW_EVIDENCE_UNITS}`;
+   for (
+     const target of [
+@@ -393,7 +394,7 @@
+   );
+   assertStringIncludes(
+     semantic,
+-    "Snapshot units left for this query by plan: branch plan 1, PR exact-match plan 0, PR remote-only plan 6",
++    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 6",
+   );
+   assertStringIncludes(
+     semantic,
+--- a/mcp-xai/prompts/zoo_review_policy_test.ts
++++ b/mcp-xai/prompts/zoo_review_policy_test.ts
+@@ -115,8 +115,8 @@
+       ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection +
+       ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation,
+   );
+-  assertEquals(MAX_ZOO_REVIEW_EVIDENCE_UNITS, 13);
+-  assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.snapshot, 9);
++  assertEquals(MAX_ZOO_REVIEW_EVIDENCE_UNITS, 14);
++  assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.snapshot, 10);
+   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.ciSynthesis, 2);
+   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.runtimeIntrospection, 1);
+   assertEquals(ZOO_EVIDENCE_BUDGET_PARTITION.targetedValidation, 1);
+@@ -169,7 +169,7 @@
+ Deno.test("protective history shares the snapshot reservation and is unavailable when it is exhausted", () => {
+   const remaining = (plan: ZooEvidencePlan) =>
+     zooSnapshotUnitsRemainingForProtectiveHistory(plan);
+-  assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 1);
++  assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 2);
+   assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 0);
+   assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 6);
+   // Where a snapshot unit remains, snapshot plus history execution stays
+@@ -231,7 +231,7 @@
+ Deno.test("budget accounting is per executed program, not per wrapper invocation", () => {
+   // Unit totals are the sum of per-program costs, so a hypothetical
+   // two-program pipeline costs two units even if wrapped in one shell call.
+-  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 3);
++  assertEquals(zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 4);
+   assertEquals(
+     zooEvidencePlanUnits(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN),
+     ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items.reduce(
+@@ -298,13 +298,19 @@
+   const view = ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) =>
+     item.id === "pr-view"
+   );
+-  assertEquals(
+-    view?.captures.includes("PR base SHA (baseRefOid, the comparison base)"),
+-    true,
+-  );
+-  assertEquals(
+-    view?.captures.includes("PR head SHA (headRefOid)"),
+-    true,
++  assertEquals(view?.args, ZOO_PR_REST_METADATA_ARGS);
++  assertEquals(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items[0], view);
++  assertEquals(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN.items[0].args, view?.args);
++  assertEquals(
++    ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) =>
++      item.id === "pr-merge-base"
++    )?.args,
++    ["merge-base", "<base-sha>", "<head-sha>"],
++  );
++  assertEquals(
++    ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN.items.find((item) => item.id === "pr-diff")
++      ?.args,
++    ["diff", "<merge-base>..<head-sha>"],
+   );
+ });
+ 
+@@ -353,9 +359,8 @@
+   );
+   assertEquals(contentItems.length, 1);
+   assertEquals(
+-    contentItems[0].args.join(" ").startsWith("pr diff"),
+-    true,
+-    "gh pr diff <number> is the single bounded remote evidence operation",
++    contentItems[0].args[3],
++    "repos/<owner>/<repo>/compare/<merge-base>...<head-sha>",
+   );
+ });
+ 
+@@ -1155,7 +1160,7 @@
+   // from the enforced reservations.
+   assertStringIncludes(
+     budget,
+-    "reserved: 9 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
++    "reserved: 10 snapshot (the one conditional protective-history query shares this reservation and runs only while a snapshot unit remains), 2 CI synthesis, 1 runtime introspection, 1 targeted validation",
+   );
+   assertStringIncludes(
+     renderZooEvidenceBudget(ZOO_CI_SYNTHESIS_PLAN),

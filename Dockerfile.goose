@@ -73,9 +73,13 @@ USER goose
 RUN npx playwright@latest install chromium
 
 # Write a stable wrapper so callers never need to know the versioned chromium path
-RUN printf '#!/bin/sh\nexec "$(find /home/goose/.cache/ms-playwright -name "chrome" -type f 2>/dev/null | head -1)" "$@"\n' \
+RUN printf '%s\n' '#!/bin/sh' \
+    'chrome=$(find /home/goose/.cache/ms-playwright -name chrome -type f | sort -V | tail -n 1)' \
+    '[ -n "$chrome" ] && [ -x "$chrome" ] || { echo "Playwright Chromium is unavailable" >&2; exit 1; }' \
+    'exec "$chrome" "$@"' \
     > /home/goose/.local/bin/playwright-chromium && \
-    chmod +x /home/goose/.local/bin/playwright-chromium
+    chmod +x /home/goose/.local/bin/playwright-chromium && \
+    /home/goose/.local/bin/playwright-chromium --version
 
 # Installing Claude
 RUN curl -fsSL https://claude.ai/install.sh | bash
@@ -94,7 +98,7 @@ RUN set -eu; \
     curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${rtk_version}/rtk-${rtk_arch}-unknown-linux-musl.tar.gz" -o "$rtk_archive"; \
     printf '%s  %s\n' "$rtk_checksum" "$rtk_archive" | sha256sum -c -; \
     tar -xzf "$rtk_archive" -C /home/goose/.local/bin rtk; \
-    /home/goose/.local/bin/rtk init -g
+    /home/goose/.local/bin/rtk --version
 
 # Installing tunnelto (x86_64 only — no arm64 release available)
 RUN arch=$(uname -m) && \

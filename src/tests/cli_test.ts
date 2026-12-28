@@ -500,6 +500,14 @@ Deno.test("syncClaudeProjectMcpConfig writes project-scoped .mcp.json", async ()
     assertEquals(written.mcpServers.github.url, "https://example.com/mcp");
     assertEquals(written.mcpServers.search.url, "http://mcp-xai:1337/mcp");
     assertEquals(written.mcpServers.playwright.command, "npx");
+    assertEquals(
+      written.mcpServers.playwright.args.includes("--isolated"),
+      true,
+    );
+    assertEquals(
+      written.mcpServers.playwright.args.slice(-2),
+      ["--executable-path", "/home/goose/.local/bin/playwright-chromium"],
+    );
   } finally {
     (Deno as any).readTextFile = originalReadTextFile;
     (Deno as any).writeTextFile = originalWriteTextFile;
@@ -752,7 +760,10 @@ Deno.test("syncCodexConfigVolume writes managed Codex config", async () => {
     );
     assertEquals(
       commandInvocations.some((args) =>
-        args.includes("--entrypoint") && args.includes("playwright")
+        args.includes("--entrypoint") && args.includes("playwright") &&
+        args.includes("--isolated") &&
+        args[args.indexOf("--executable-path") + 1] ===
+          "/home/goose/.local/bin/playwright-chromium"
       ),
       true,
     );

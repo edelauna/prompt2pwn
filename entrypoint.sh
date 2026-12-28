@@ -7,8 +7,11 @@ DOCKERD_PID=$!
 # Ensure root home dirs persist — symlink into /home/goose which is volume-backed.
 # This covers claude credentials and ctf-repl config when running as root.
 mkdir -p /home/goose/.claude /home/goose/.config
-ln -sfn /home/goose/.claude /root/.claude
-ln -sfn /home/goose/.config /root/.config
+for name in .claude .config; do
+  if [ ! -e "/root/$name" ] || [ -L "/root/$name" ]; then
+    ln -sfnT "/home/goose/$name" "/root/$name"
+  fi
+done
 
 # Wait for dockerd to be ready
 echo "Waiting for Docker daemon to start..."
@@ -52,14 +55,14 @@ fi
 if [ "$TOOL" = "claude" ]; then
   mkdir -p /home/goose/.local /home/goose/.cache /home/goose/.claude /home/goose/.npm /home/goose/.docker
   # Chown home dir itself so the user can create new dirs (e.g. npm cache, node)
-  chown ${HOST_UID}:${HOST_GID} /home/goose
+  chown ${HOST_UID}:${HOST_GID} /home/goose /home/goose/.config
   # Don't recursively chown .cache — it contains ms-playwright browser binaries (GB of files)
   # which are already owned by UID 1000 from image seeding and only need to be executable.
   chown -R ${HOST_UID}:${HOST_GID} /home/goose/.local /home/goose/.claude /home/goose/.npm /home/goose/.docker
   chown ${HOST_UID}:${HOST_GID} /home/goose/.cache
 elif [ "$TOOL" = "codex" ]; then
   mkdir -p /home/goose/.cache /home/goose/.codex /home/goose/.npm /home/goose/.local /home/goose/.docker
-  chown ${HOST_UID}:${HOST_GID} /home/goose
+  chown ${HOST_UID}:${HOST_GID} /home/goose /home/goose/.config
   chown -R ${HOST_UID}:${HOST_GID} /home/goose/.cache /home/goose/.codex /home/goose/.npm /home/goose/.local /home/goose/.docker
 else
   mkdir -p /home/goose/.docker
@@ -78,25 +81,29 @@ if [ "$TOOL" = "claude" ] || [ "$TOOL" = "codex" ]; then
 fi
 
 if [ "$TOOL" = "claude" ]; then
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} claude "$@" &
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} claude "$@" <&0 &
 elif [ "$TOOL" = "codex" ]; then
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} codex "$@" &
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} codex "$@" <&0 &
 else
-  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} goose "$@" &
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} goose "$@" <&0 &
 fi
 CHILD_PID=$!
 
-# Forward container stop signals to the client while the wait is interruptible.
-trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM
-trap 'kill -INT "$CHILD_PID" 2>/dev/null || true' INT
+# Non-interactive Bash background jobs may inherit SIGINT as ignored.
+# Forward either container stop signal as TERM and allow the client to exit.
+trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true' TERM INT
 
 # An unsuccessful client exit still needs to shut down the inner daemon.
 EXIT_CODE=0
 wait "$CHILD_PID" || EXIT_CODE=$?
+while kill -0 "$CHILD_PID" 2>/dev/null; do
+  wait "$CHILD_PID" || EXIT_CODE=$?
+done
 
 mapfile -t INNER_CONTAINERS < <(docker ps -q)
 if (("${#INNER_CONTAINERS[@]}")); then
   docker stop --time 2 "${INNER_CONTAINERS[@]}" 2>/dev/null || true
 fi
 kill "$DOCKERD_PID" 2>/dev/null || true
+wait "$DOCKERD_PID" || true
 exit "$EXIT_CODE"

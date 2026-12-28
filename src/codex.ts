@@ -297,6 +297,7 @@ export async function syncCodexHomeVolume(
   const tmpDir = await Deno.makeTempDir({ prefix: "codex-seed-" });
   try {
     await Deno.mkdir(join(tmpDir, ".cache"), { recursive: true });
+    await Deno.mkdir(join(tmpDir, ".local", "bin"), { recursive: true });
 
     const createRes = await new Deno.Command("docker", {
       args: ["create", "--name", tmpName, image],
@@ -322,6 +323,24 @@ export async function syncCodexHomeVolume(
       throw new Error(
         `docker cp failed for .cache/ms-playwright: ${
           new TextDecoder().decode(cpRes.stderr)
+        }`,
+      );
+    }
+
+    const browserLauncher = ".local/bin/playwright-chromium";
+    const launcherCopy = await new Deno.Command("docker", {
+      args: [
+        "cp",
+        `${tmpName}:/home/goose/${browserLauncher}`,
+        `${tmpDir}/${browserLauncher}`,
+      ],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (!launcherCopy.success) {
+      throw new Error(
+        `docker cp failed for ${browserLauncher}: ${
+          new TextDecoder().decode(launcherCopy.stderr)
         }`,
       );
     }
@@ -357,7 +376,8 @@ export async function syncCodexHomeVolume(
         "sh",
         "-c",
         [
-          "mkdir -p /target/.cache /target/.codex",
+          "mkdir -p /target/.cache /target/.codex /target/.local/bin",
+          "cp -a /seed/.local/bin/playwright-chromium /target/.local/bin/playwright-chromium",
           "rm -rf /target/.cache/ms-playwright",
           "cp -a /seed/.cache/ms-playwright /target/.cache/ms-playwright",
           "rm -rf /target/.tunnelto",

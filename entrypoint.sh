@@ -2,6 +2,13 @@
 set -e
 
 dockerd > /var/log/docker.log 2>&1 &
+DOCKERD_PID=$!
+
+# Ensure root home dirs persist — symlink into /home/goose which is volume-backed.
+# This covers claude credentials and ctf-repl config when running as root.
+mkdir -p /home/goose/.claude /home/goose/.config
+ln -sfn /home/goose/.claude /root/.claude
+ln -sfn /home/goose/.config /root/.config
 
 # Wait for dockerd to be ready
 echo "Waiting for Docker daemon to start..."
@@ -43,18 +50,20 @@ fi
 
 # Drop privileges (unless called from root) - limits the ability of agents to rewrite network
 if [ "$TOOL" = "claude" ]; then
-  mkdir -p /home/goose/.local /home/goose/.cache /home/goose/.claude /home/goose/.npm
+  mkdir -p /home/goose/.local /home/goose/.cache /home/goose/.claude /home/goose/.npm /home/goose/.docker
   # Chown home dir itself so the user can create new dirs (e.g. npm cache, node)
   chown ${HOST_UID}:${HOST_GID} /home/goose
   # Don't recursively chown .cache — it contains ms-playwright browser binaries (GB of files)
   # which are already owned by UID 1000 from image seeding and only need to be executable.
-  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.local /home/goose/.claude /home/goose/.npm
+  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.local /home/goose/.claude /home/goose/.npm /home/goose/.docker
   chown ${HOST_UID}:${HOST_GID} /home/goose/.cache
 elif [ "$TOOL" = "codex" ]; then
-  mkdir -p /home/goose/.cache /home/goose/.codex
-  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.cache /home/goose/.codex
+  mkdir -p /home/goose/.cache /home/goose/.codex /home/goose/.npm /home/goose/.local /home/goose/.docker
+  chown ${HOST_UID}:${HOST_GID} /home/goose
+  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.cache /home/goose/.codex /home/goose/.npm /home/goose/.local /home/goose/.docker
 else
-  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.config/goose
+  mkdir -p /home/goose/.docker
+  chown -R ${HOST_UID}:${HOST_GID} /home/goose/.config/goose /home/goose/.docker
 fi
 
 # Configure tunnelto auth if key is provided (claude and codex only)
@@ -69,9 +78,25 @@ if [ "$TOOL" = "claude" ] || [ "$TOOL" = "codex" ]; then
 fi
 
 if [ "$TOOL" = "claude" ]; then
-  exec setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} claude "$@"
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} claude "$@" &
 elif [ "$TOOL" = "codex" ]; then
-  exec setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} codex "$@"
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} codex "$@" &
 else
-  exec setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} goose "$@"
+  setpriv --reuid ${HOST_UID} --regid ${HOST_GID} --groups ${SUPP_GROUPS} goose "$@" &
 fi
+CHILD_PID=$!
+
+# On SIGTERM/SIGINT: stop inner containers, shut down dockerd, then wait for the tool.
+# This prevents the 10s SIGKILL wait on `docker stop`.
+cleanup() {
+  echo "Shutting down..."
+  docker stop $(docker ps -q) 2>/dev/null || true
+  kill "$DOCKERD_PID" 2>/dev/null || true
+  wait "$CHILD_PID" 2>/dev/null || true
+}
+trap cleanup TERM INT
+
+wait "$CHILD_PID"
+EXIT_CODE=$?
+cleanup
+exit $EXIT_CODE

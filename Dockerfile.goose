@@ -1,4 +1,4 @@
-FROM ghcr.io/block/goose:1.23
+FROM ghcr.io/block/goose:1.29
 
 LABEL version="1.0.0"
 LABEL org.opencontainers.image.source="https://github.com/edelauna/prompt2pwn"
@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y \
     jq \
     strace \
     netcat-openbsd \
+    gdb \
     && rm -rf /var/lib/apt/lists/*
 
 # Now install pyotp using the newly installed pip
@@ -71,8 +72,23 @@ USER goose
 # Install Playwright-managed Chromium as goose user so the cache lands in /home/goose/.cache/ms-playwright/
 RUN npx playwright@latest install chromium
 
+# Write a stable wrapper so callers never need to know the versioned chromium path
+RUN printf '#!/bin/sh\nexec "$(find /home/goose/.cache/ms-playwright -name "chrome" -type f 2>/dev/null | head -1)" "$@"\n' \
+    > /home/goose/.local/bin/playwright-chromium && \
+    chmod +x /home/goose/.local/bin/playwright-chromium
+
 # Installing Claude
 RUN curl -fsSL https://claude.ai/install.sh | bash
+
+# Installing rtk (token-compression CLI for AI coding sessions)
+RUN RTK_VERSION=0.37.2 && \
+    arch=$(uname -m) && \
+    if [ "$arch" = "x86_64" ]; then target="x86_64-unknown-linux-musl"; \
+    elif [ "$arch" = "aarch64" ]; then target="aarch64-unknown-linux-gnu"; \
+    else echo "Skipping rtk: unsupported arch $arch"; exit 0; fi && \
+    curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${RTK_VERSION}/rtk-${target}.tar.gz" \
+      | tar -xz -C /home/goose/.local/bin && \
+    /home/goose/.local/bin/rtk init -g
 
 # Installing tunnelto (x86_64 only — no arm64 release available)
 RUN arch=$(uname -m) && \

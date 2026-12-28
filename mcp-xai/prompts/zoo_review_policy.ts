@@ -327,44 +327,6 @@ export const ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN: ZooEvidencePlan = {
       captures: ["full PR patch bytes", "deleted preimages as patch text"],
       unitCost: 1,
     },
-    {
-      id: "pr-diff-hash",
-      purpose: "Digest the captured PR patch bytes for the dirty fingerprint.",
-      program: "git",
-      args: ["hash-object", "--stdin"],
-      captures: ["digest of the PR patch bytes"],
-      unitCost: 1,
-      condition: HASH_CONDITION,
-    },
-    {
-      id: "pr-staged-patch",
-      purpose:
-        "Capture the staged patch of the matched local snapshot (stage boundary).",
-      program: "git",
-      args: ["diff", "--cached"],
-      captures: ["full staged patch bytes"],
-      unitCost: 1,
-    },
-    {
-      id: "pr-unstaged-patch",
-      purpose:
-        "Capture the unstaged patch of the matched local snapshot (worktree vs index).",
-      program: "git",
-      args: ["diff"],
-      captures: ["full unstaged patch bytes"],
-      unitCost: 1,
-    },
-    {
-      id: "pr-untracked-hashes",
-      purpose:
-        "Digest every relevant untracked file's content, keyed by path, in one read-only batch.",
-      program: "git",
-      args: ["hash-object", "--stdin-paths"],
-      captures: ["content digest per untracked file, keyed by sorted path"],
-      unitCost: 1,
-      condition:
-        "fed the sorted relevant untracked paths from the porcelain inventory via stdin; every relevant untracked file must be covered, or the snapshot fails closed",
-    },
   ],
 };
 
@@ -552,7 +514,14 @@ export const ZOO_CI_SYNTHESIS_PLAN: ZooEvidencePlan = {
       purpose:
         "One bounded detail request for the snapshot's run: mutation warnings/artifacts or lifecycle/model-check summaries, scoped to changed packages and lines, with relevant mutant detail capped and the remaining count summarized. When no mutation or lifecycle evidence exists but bot-review provenance does, this same request may fetch the review provenance instead.",
       program: "gh",
-      args: ["api", "<one-discovered-summary-or-artifact-endpoint>"],
+      args: [
+        "api",
+        "--method",
+        "GET",
+        "--hostname",
+        "github.com",
+        "repos/<verified-owner>/<verified-repo>/<verified-ci-or-review-resource-path>",
+      ],
       captures: [
         "mutation classifications (killed, timeout, survived, no-coverage, ignored counts)",
         "lifecycle/model-check witness classifications with stated bounds",
@@ -560,7 +529,7 @@ export const ZOO_CI_SYNTHESIS_PLAN: ZooEvidencePlan = {
       ],
       unitCost: 1,
       condition:
-        "only when the summary inspection shows a relevant gap, truncation, or incomplete evidence, or when bot-review provenance is needed; the endpoint comes from the discovered CI configuration, never guessed",
+        "only when the summary inspection shows a relevant gap, truncation, or incomplete evidence, or when bot-review provenance is needed; use only an established GitHub API read path under the verified repository. Repository configuration may identify a relevant resource, but supply only corroborated IDs in the expected format. Reject arbitrary endpoints, hosts, query parameters, or namespace changes",
     },
   ],
 };

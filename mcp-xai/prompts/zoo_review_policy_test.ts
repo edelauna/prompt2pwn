@@ -170,7 +170,7 @@ Deno.test("protective history shares the snapshot reservation and is unavailable
   const remaining = (plan: ZooEvidencePlan) =>
     zooSnapshotUnitsRemainingForProtectiveHistory(plan);
   assertEquals(remaining(ZOO_BRANCH_EVIDENCE_PLAN), 2);
-  assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 0);
+  assertEquals(remaining(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), 4);
   assertEquals(remaining(ZOO_PR_REMOTE_ONLY_EVIDENCE_PLAN), 3);
   // Where a snapshot unit remains, snapshot plus history execution stays
   // inside the snapshot reservation; where none remains, the query is
@@ -270,9 +270,6 @@ Deno.test("plans cover the full effective diff: committed, staged, unstaged, and
   ]);
   assertArrayIncludes(itemIds(ZOO_PR_EXACT_MATCH_EVIDENCE_PLAN), [
     "pr-diff",
-    "pr-staged-patch",
-    "pr-unstaged-patch",
-    "pr-untracked-hashes",
   ]);
   // Stage boundaries and deleted preimages are captured, not inferred.
   const staged = ZOO_BRANCH_EVIDENCE_PLAN.items.find((item) =>

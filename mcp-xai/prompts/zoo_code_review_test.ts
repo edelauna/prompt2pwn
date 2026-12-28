@@ -1,4 +1,5 @@
 import {
+  assert,
   assertEquals,
   assertFalse,
   assertStringIncludes,
@@ -162,6 +163,18 @@ Deno.test("PR mismatch and foreign repositories fail closed to the remote-only p
     "Local-only findings are diagnostic and must not affect the PR verdict",
   );
   assertStringIncludes(workflow, "Skip it on a dirty or remote-only PR review");
+  const exactPlan =
+    workflow.split("Exact-match plan:")[1].split("Remote-only plan")[0];
+  assertStringIncludes(exactPlan, "repos/example/project/pulls/42");
+  assertFalse(exactPlan.includes("<owner>/<repo>"));
+  assertFalse(exactPlan.includes("<number>"));
+  assertFalse(exactPlan.includes("pr-diff-hash"));
+  assert(exactPlan.indexOf("pr-status") < exactPlan.indexOf("pr-merge-base"));
+  assert(exactPlan.indexOf("pr-merge-base") < exactPlan.indexOf("pr-diff"));
+  assertStringIncludes(
+    workflow,
+    "If the checkout is dirty, list local-only paths separately and switch to the remote-only plan",
+  );
   assertStringIncludes(workflow, "**Required checks.**");
   assertStringIncludes(
     workflow,
@@ -415,7 +428,7 @@ Deno.test("protective-history collection is enumerated, budgeted, and resolved b
   );
   assertStringIncludes(
     semantic,
-    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 0, PR remote-only plan 3",
+    "Snapshot units left for this query by plan: branch plan 2, PR exact-match plan 4, PR remote-only plan 3",
   );
   assertStringIncludes(
     semantic,

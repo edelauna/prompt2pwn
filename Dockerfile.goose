@@ -80,14 +80,20 @@ RUN printf '#!/bin/sh\nexec "$(find /home/goose/.cache/ms-playwright -name "chro
 # Installing Claude
 RUN curl -fsSL https://claude.ai/install.sh | bash
 
-# Installing rtk (token-compression CLI for AI coding sessions)
-RUN RTK_VERSION=0.37.2 && \
-    arch=$(uname -m) && \
-    if [ "$arch" = "x86_64" ]; then target="x86_64-unknown-linux-musl"; \
-    elif [ "$arch" = "aarch64" ]; then target="aarch64-unknown-linux-gnu"; \
-    else echo "Skipping rtk: unsupported arch $arch"; exit 0; fi && \
-    curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${RTK_VERSION}/rtk-${target}.tar.gz" \
-      | tar -xz -C /home/goose/.local/bin && \
+# RTK's static Linux builds work with both Goose base architectures.
+RUN set -eu; \
+    rtk_version=1.2.0; \
+    rtk_arch=$(uname -m); \
+    case "$rtk_arch" in \
+        x86_64) rtk_checksum=70fee7b4a548c43dde94c77e2335550981b0bc2fb013691d8c8109b5bd0eda37 ;; \
+        aarch64) rtk_checksum=f91a06e94e5fad7dfa87946c811a4bcbc500e6da119fd47033f2a8940bf64f93 ;; \
+        *) echo "Skipping rtk: unsupported arch $rtk_arch"; exit 0 ;; \
+    esac; \
+    rtk_archive=$(mktemp); \
+    trap 'rm -f "$rtk_archive"' EXIT; \
+    curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${rtk_version}/rtk-${rtk_arch}-unknown-linux-musl.tar.gz" -o "$rtk_archive"; \
+    printf '%s  %s\n' "$rtk_checksum" "$rtk_archive" | sha256sum -c -; \
+    tar -xzf "$rtk_archive" -C /home/goose/.local/bin rtk; \
     /home/goose/.local/bin/rtk init -g
 
 # Installing tunnelto (x86_64 only — no arm64 release available)
